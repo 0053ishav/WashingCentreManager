@@ -21,6 +21,7 @@ import CompleteWashModal, { type CompletionPaymentMethod } from '@/components/Co
 
 type Wash = {
   id: string;
+  wash_number: number;
   service_name: string;
   price: number | string;
   status: 'pending' | 'in_progress' | 'completed' | 'cancelled';
@@ -85,7 +86,7 @@ export default function HomeScreen() {
       const [washResult, todayPaymentsResult] = await Promise.all([
         supabase
           .from('wash_records')
-          .select('id, service_name, price, status, created_at, vehicle_category, vehicle_id, customer_id')
+          .select('id, wash_number, service_name, price, status, created_at, vehicle_category, vehicle_id, customer_id')
           .eq('workspace_id', workspaceId!)
           .gte('created_at', startIso)
           .lt('created_at', endIso)
@@ -375,6 +376,7 @@ export default function HomeScreen() {
                       <Text style={styles.vehicleEmoji}>{getIconEmoji(categoryIcons[wash.vehicle_category ?? ''] ?? defaultVehicleIcon(wash.vehicle_category ?? ''))}</Text>
                     </View>
                     <View style={styles.washDetails}>
+                      <Text style={[styles.washMeta, { color: colors.primary, fontWeight: '800' }]}>{'W-' + String(wash.wash_number).padStart(4, '0')}</Text>
                       <Text numberOfLines={1} style={[styles.washName, { color: colors.text }]}>{wash.service_name}</Text>
                       <Text style={[styles.washMeta, { color: colors.mutedText }]}>
                         {[wash.customer_name, wash.registration_number, wash.make_model].filter(Boolean).join(' · ') || (wash.vehicle_category ?? 'Vehicle').replace('_', ' ').toUpperCase()} · {new Date(wash.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
