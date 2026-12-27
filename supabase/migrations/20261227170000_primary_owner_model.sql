@@ -96,58 +96,33 @@ after insert or update or delete on public.workspace_members
 deferrable initially deferred
 for each row execute function private.assert_workspace_has_primary_owner();
 
--- New workspaces start with their creator as the primary owner.
-create or replace function public.create_workspace(
-  p_name text,
-  p_business_currency text default 'INR'
-)
-returns uuid
+-- The first owner membership inserted for a workspace becomes its primary owner.
+-- This keeps the existing create_workspace RPC signature and bootstrap path intact.
+create or replace function private.assign_initial_primary_owner()
+returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $$
-declare
-  v_user_id text := public.current_user_id();
-  v_workspace_id uuid;
-  v_name text := btrim(coalesce(p_name, ''));
-  v_currency text := upper(btrim(coalesce(p_business_currency, 'INR')));
-  v_claims jsonb := auth.jwt();
+as $fn$
 begin
-  if v_user_id is null then
-    raise exception 'Authentication required' using errcode = '28000';
+  if new.role = 'owner'
+     and not exists (
+       select 1 from public.workspace_members wm
+        where wm.workspace_id = new.workspace_id
+          and wm.is_primary_owner
+     ) then
+    new.is_primary_owner := true;
   end if;
-
-  if char_length(v_name) not between 1 and 120 then
-    raise exception 'Workspace name must be between 1 and 120 characters'
-      using errcode = '22023';
-  end if;
-
-  if v_currency !~ '^[A-Z]{3}$' then
-    raise exception 'Currency must be a three-letter ISO code'
-      using errcode = '22023';
-  end if;
-
-  insert into public.profiles (id, email, display_name)
-  values (
-    v_user_id,
-    nullif(v_claims ->> 'email', ''),
-    nullif(coalesce(v_claims ->> 'name', v_claims ->> 'full_name'), '')
-  )
-  on conflict (id) do nothing;
-
-  insert into public.workspaces (name, created_by, business_currency)
-  values (v_name, v_user_id, v_currency)
-  returning id into v_workspace_id;
-
-  insert into public.workspace_members (workspace_id, user_id, role, is_primary_owner)
-  values (v_workspace_id, v_user_id, 'owner', true);
-
-  return v_workspace_id;
+  return new;
 end;
-$$;
+$fn$;
 
-revoke all on function public.create_workspace(text, text) from public, anon;
-grant execute on function public.create_workspace(text, text) to authenticated;
+revoke all on function private.assign_initial_primary_owner() from public, anon, authenticated;
+
+drop trigger if exists workspace_members_assign_initial_primary_owner on public.workspace_members;
+create trigger workspace_members_assign_initial_primary_owner
+before insert on public.workspace_members
+for each row execute function private.assign_initial_primary_owner();
 
 -- Owners can administer members. Secondary owners can manage manager/viewer
 -- membership and promote viewers to managers, but only the primary owner can
