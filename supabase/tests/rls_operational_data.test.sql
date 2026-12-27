@@ -13,10 +13,10 @@ insert into public.workspaces (id, name, created_by) values
   ('10000000-0000-4000-8000-000000000001', 'CWM Test A', 'test-cwm-owner'),
   ('10000000-0000-4000-8000-000000000002', 'CWM Test B', 'test-cwm-outsider');
 
-insert into public.workspace_members (workspace_id, user_id, role) values
-  ('10000000-0000-4000-8000-000000000001', 'test-cwm-owner', 'owner'),
-  ('10000000-0000-4000-8000-000000000001', 'test-cwm-manager', 'manager'),
-  ('10000000-0000-4000-8000-000000000002', 'test-cwm-outsider', 'owner');
+insert into public.workspace_members (workspace_id, user_id, role, is_primary_owner) values
+  ('10000000-0000-4000-8000-000000000001', 'test-cwm-owner', 'owner', true),
+  ('10000000-0000-4000-8000-000000000001', 'test-cwm-manager', 'manager', false),
+  ('10000000-0000-4000-8000-000000000002', 'test-cwm-outsider', 'owner', true);
 
 insert into public.customers (id, workspace_id, name) values
   ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'Workspace A Customer'),
