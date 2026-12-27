@@ -16,7 +16,7 @@ type Vehicle = {
   customer_id: string | null;
   notes: string | null;
 };
-type Customer = { id: string; name: string; phone: string | null };
+type Customer = { id: string; customer_number: number; name: string; phone: string | null };
 
 export default function VehiclesScreen() {
   const router = useRouter();
@@ -51,7 +51,7 @@ export default function VehiclesScreen() {
     enabled: Boolean(workspaceId),
     queryFn: async () => {
       const { data, error } = await supabase.from('customers')
-        .select('id, name, phone').eq('workspace_id', workspaceId!)
+        .select('id, customer_number, name, phone').eq('workspace_id', workspaceId!)
         .is('archived_at', null).order('name').limit(500);
       if (error) throw error;
       return (data ?? []) as Customer[];
@@ -83,7 +83,7 @@ export default function VehiclesScreen() {
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return vehiclesQuery.data ?? [];
-    const customers = new Map((customersQuery.data ?? []).map(c => [c.id, c.name.toLowerCase()]));
+    const customers = new Map((customersQuery.data ?? []).map(c => [c.id, ('C-' + String(c.customer_number).padStart(4, '0') + ' ' + c.name).toLowerCase()]));
     return (vehiclesQuery.data ?? []).filter(v =>
       ('V-' + String(v.vehicle_number).padStart(4, '0')).toLowerCase().includes(q) || (v.registration_number ?? '').toLowerCase().includes(q) ||
       (v.make_model ?? '').toLowerCase().includes(q) ||
@@ -138,7 +138,7 @@ export default function VehiclesScreen() {
       else { await client.invalidateQueries({ queryKey: ['vehicles', workspaceId] }); if (editing?.id === vehicle.id) reset(); }
     }},
   ]);
-  const customerName = (id: string | null) => customersQuery.data?.find(c => c.id === id)?.name ?? 'No customer linked';
+  const customerName = (id: string | null) => { const customer = customersQuery.data?.find(c => c.id === id); return customer ? 'C-' + String(customer.customer_number).padStart(4, '0') + ' · ' + customer.name : 'No customer linked'; };
 
   return <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled"
