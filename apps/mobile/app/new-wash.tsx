@@ -45,6 +45,9 @@ export default function NewWashScreen() {
   const [notes, setNotes] = useState('');
   const [vehicleDetailsExpanded, setVehicleDetailsExpanded] = useState(false);
   const [registrationNumber, setRegistrationNumber] = useState('');
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [vehicleSearch, setVehicleSearch] = useState('');
+  const [customAmount, setCustomAmount] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const servicesQuery = useQuery({
@@ -110,6 +113,15 @@ export default function NewWashScreen() {
     () => categoryServices.find((service) => service.id === serviceId) ?? null,
     [categoryServices, serviceId],
   );
+  const filteredCustomers = useMemo(() => {
+    const search = customerSearch.trim().toLowerCase();
+    return (customersQuery.data ?? []).filter((customer) => !search || customer.name.toLowerCase().includes(search) || (customer.phone ?? '').includes(search)).slice(0, 8);
+  }, [customerSearch, customersQuery.data]);
+  const filteredVehicles = useMemo(() => {
+    const search = vehicleSearch.trim().toLowerCase();
+    return (vehiclesQuery.data ?? []).filter((vehicle) => (!vehicle.vehicle_category || vehicle.vehicle_category === category) &&
+      (!search || (vehicle.registration_number ?? '').toLowerCase().includes(search) || (vehicle.make_model ?? '').toLowerCase().includes(search))).slice(0, 8);
+  }, [category, vehicleSearch, vehiclesQuery.data]);
 
   useEffect(() => {
     if (availableCategories.length && !availableCategories.includes(category)) {
@@ -121,6 +133,8 @@ export default function NewWashScreen() {
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!workspaceId || !selectedService) throw new Error('Select a service before saving.');
+      const finalAmount = customAmount.trim() ? Number(customAmount) : Number(selectedService.price);
+      if (!Number.isFinite(finalAmount) || finalAmount < 0) throw new Error('Enter a valid wash amount.');
       const { data: washRecordId, error } = await supabase.rpc('create_wash_with_vehicle', {
         p_workspace_id: workspaceId,
         p_wash_service_id: selectedService.id,
@@ -132,6 +146,10 @@ export default function NewWashScreen() {
       });
       if (error) throw error;
       if (!washRecordId) throw new Error('Wash was created but its ID was not returned.');
+      if (finalAmount !== Number(selectedService.price)) {
+        const { error: amountError } = await supabase.from('wash_records').update({ price: finalAmount }).eq('id', washRecordId).eq('workspace_id', workspaceId);
+        if (amountError) throw amountError;
+      }
 
       if (status !== 'pending') {
         const { error: statusError } = await supabase
@@ -147,7 +165,7 @@ export default function NewWashScreen() {
         const { error: insertPaymentError } = await supabase.from('payments').insert({
           workspace_id: workspaceId,
           wash_record_id: washRecordId,
-          amount: Number(selectedService.price),
+          amount: finalAmount,
           payment_method: paymentMethod,
         });
         if (insertPaymentError) paymentError = insertPaymentError.message;
@@ -195,41 +213,46 @@ export default function NewWashScreen() {
 
         <Text style={[styles.label, { color: colors.text }]}>Customer (optional)</Text>
         <Text style={[styles.subtitle, { color: colors.mutedText }]}>Choose a saved customer or keep this as a walk-in wash.</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          <Pressable onPress={() => { setCustomerId(null); setVehicleId(null); }} style={[styles.statusOption, { backgroundColor: customerId === null ? colors.primary : colors.surface, borderColor: customerId === null ? colors.primary : colors.border }]}>
-            <Text style={{ color: customerId === null ? colors.onPrimary : colors.text, fontWeight: '700' }}>Walk-in</Text>
+        <TextInput value={customerSearch} onChangeText={setCustomerSearch} placeholder="Search customer name or phone" placeholderTextColor={colors.mutedText}
+          style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
+        <View style={styles.pickerResults}>
+          <Pressable onPress={() => { setCustomerId(null); setVehicleId(null); }} style={[styles.pickerOption, { backgroundColor: customerId === null ? colors.primary : colors.surface, borderColor: colors.border }]}>
+            <Text style={{ color: customerId === null ? colors.onPrimary : colors.text, fontWeight: '700' }}>Walk-in / no customer</Text>
           </Pressable>
-          {(customersQuery.data ?? []).map((customer) => {
+          {filteredCustomers.map((customer) => {
             const selected = customer.id === customerId;
-            return <Pressable key={customer.id} onPress={() => setCustomerId(customer.id)} style={[styles.statusOption, { backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border }]}>
+            return <Pressable key={customer.id} onPress={() => { setCustomerId(customer.id); setCustomerSearch(''); }} style={[styles.pickerOption, { backgroundColor: selected ? colors.primary : colors.surface, borderColor: colors.border }]}>
               <Text style={{ color: selected ? colors.onPrimary : colors.text, fontWeight: '700' }}>{customer.name}</Text>
               {customer.phone ? <Text style={{ color: selected ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{customer.phone}</Text> : null}
             </Pressable>;
           })}
-          <Pressable onPress={() => router.push('/(tabs)/customers')} style={[styles.statusOption, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Pressable onPress={() => router.push('/(tabs)/customers')} style={[styles.pickerOption, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={{ color: colors.primary, fontWeight: '800' }}>＋ Add customer</Text>
           </Pressable>
-        </ScrollView>
+        </View>
         {customersQuery.error ? <Text style={{ color: colors.danger, fontSize: 11 }}>Couldn't load customers. You can still save this as a walk-in wash.</Text> : null}
 
         <Text style={[styles.label, { color: colors.text }]}>Saved vehicle (optional)</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          <Pressable onPress={() => setVehicleId(null)} style={[styles.statusOption, { backgroundColor: vehicleId === null ? colors.primary : colors.surface, borderColor: vehicleId === null ? colors.primary : colors.border }]}>
+        <TextInput value={vehicleSearch} onChangeText={setVehicleSearch} placeholder="Search registration or vehicle model" placeholderTextColor={colors.mutedText}
+          style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
+        <View style={styles.pickerResults}>
+          <Pressable onPress={() => setVehicleId(null)} style={[styles.pickerOption, { backgroundColor: vehicleId === null ? colors.primary : colors.surface, borderColor: colors.border }]}>
             <Text style={{ color: vehicleId === null ? colors.onPrimary : colors.text, fontWeight: '700' }}>New / walk-in vehicle</Text>
           </Pressable>
-          {(vehiclesQuery.data ?? []).filter(v => !v.vehicle_category || v.vehicle_category === category).map(v => {
+          {filteredVehicles.map(v => {
             const selected = vehicleId === v.id;
             return <Pressable key={v.id} onPress={() => {
               setVehicleId(v.id);
               if (v.vehicle_category) setCategory(v.vehicle_category);
               setRegistrationNumber('');
               if (v.customer_id) setCustomerId(v.customer_id);
-            }} style={[styles.statusOption, { backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border }]}>
+              setVehicleSearch('');
+            }} style={[styles.pickerOption, { backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border }]}>
               <Text style={{ color: selected ? colors.onPrimary : colors.text, fontWeight: '700' }}>{v.registration_number || v.make_model || 'Saved vehicle'}</Text>
               {v.make_model && v.registration_number ? <Text style={{ color: selected ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{v.make_model}</Text> : null}
             </Pressable>;
           })}
-        </ScrollView>
+        </View>
         {vehiclesQuery.error ? <Text style={{ color: colors.danger, fontSize: 11 }}>Couldn't load saved vehicles. You can enter a registration number instead.</Text> : null}
 
         <Text style={[styles.label, { color: colors.text }]}>1. Vehicle category</Text>
@@ -336,7 +359,11 @@ export default function NewWashScreen() {
         {selectedService ? (
           <View style={[styles.selectedSummary, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.label, { color: colors.text }]}>Selected: {selectedService.name}</Text>
-            <Text style={[styles.total, { color: colors.text }]}>₹{Number(selectedService.price).toFixed(2)}</Text>
+            <Text style={[styles.total, { color: colors.text }]}>₹{Number(customAmount.trim() ? customAmount : selectedService.price).toFixed(2)}</Text>
+            <Text style={[styles.subtitle, { color: colors.mutedText }]}>You can keep the service price or enter a different amount below.</Text>
+            <Text style={[styles.label, { color: colors.text }]}>Custom amount (₹, optional)</Text>
+            <TextInput value={customAmount} onChangeText={setCustomAmount} keyboardType="decimal-pad" placeholder={String(selectedService.price)} placeholderTextColor={colors.mutedText}
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
           </View>
         ) : null}
 
@@ -442,6 +469,8 @@ const styles = StyleSheet.create({
   detailsCard: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 9 },
   serviceHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
   statusChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  pickerResults: { gap: 6 },
+  pickerOption: { minHeight: 42, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center', gap: 2 },
   paymentSection: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 10 },
   statusOption: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
   service: { borderWidth: 1, borderRadius: 12, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
