@@ -70,7 +70,7 @@ export default function NewWashScreen() {
     enabled: Boolean(workspaceId),
     queryFn: async () => {
       const { data, error } = await supabase.from('customers')
-        .select('id, name, phone').eq('workspace_id', workspaceId!)
+        .select('id, customer_number, name, phone').eq('workspace_id', workspaceId!)
         .is('archived_at', null).order('name').limit(300);
       if (error) throw error;
       return data ?? [];
@@ -82,7 +82,7 @@ export default function NewWashScreen() {
     enabled: Boolean(workspaceId),
     queryFn: async () => {
       const { data, error } = await supabase.from('vehicles')
-        .select('id, registration_number, vehicle_category, make_model, customer_id')
+        .select('id, vehicle_number, registration_number, vehicle_category, make_model, customer_id')
         .eq('workspace_id', workspaceId!).is('archived_at', null)
         .order('created_at', { ascending: false }).limit(300);
       if (error) throw error;
@@ -115,12 +115,12 @@ export default function NewWashScreen() {
   );
   const filteredCustomers = useMemo(() => {
     const search = customerSearch.trim().toLowerCase();
-    return (customersQuery.data ?? []).filter((customer) => !search || customer.name.toLowerCase().includes(search) || (customer.phone ?? '').includes(search)).slice(0, 8);
+    return (customersQuery.data ?? []).filter((customer) => !search || ('C-' + String(customer.customer_number).padStart(4, '0')).toLowerCase().includes(search) || customer.name.toLowerCase().includes(search) || (customer.phone ?? '').includes(search)).slice(0, 8);
   }, [customerSearch, customersQuery.data]);
   const filteredVehicles = useMemo(() => {
     const search = vehicleSearch.trim().toLowerCase();
     return (vehiclesQuery.data ?? []).filter((vehicle) => (!vehicle.vehicle_category || vehicle.vehicle_category === category) &&
-      (!search || (vehicle.registration_number ?? '').toLowerCase().includes(search) || (vehicle.make_model ?? '').toLowerCase().includes(search))).slice(0, 8);
+      (!search || ('V-' + String(vehicle.vehicle_number).padStart(4, '0')).toLowerCase().includes(search) || (vehicle.registration_number ?? '').toLowerCase().includes(search) || (vehicle.make_model ?? '').toLowerCase().includes(search))).slice(0, 8);
   }, [category, vehicleSearch, vehiclesQuery.data]);
 
   useEffect(() => {
@@ -213,7 +213,7 @@ export default function NewWashScreen() {
 
         <Text style={[styles.label, { color: colors.text }]}>Customer (optional)</Text>
         <Text style={[styles.subtitle, { color: colors.mutedText }]}>Choose a saved customer or keep this as a walk-in wash.</Text>
-        <TextInput value={customerSearch} onChangeText={setCustomerSearch} placeholder="Search customer name or phone" placeholderTextColor={colors.mutedText}
+        <TextInput value={customerSearch} onChangeText={setCustomerSearch} placeholder="Search customer no., name or phone" placeholderTextColor={colors.mutedText}
           style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
         <View style={styles.pickerResults}>
           <Pressable onPress={() => { setCustomerId(null); setVehicleId(null); }} style={[styles.pickerOption, { backgroundColor: customerId === null ? colors.primary : colors.surface, borderColor: colors.border }]}>
@@ -222,6 +222,7 @@ export default function NewWashScreen() {
           {filteredCustomers.map((customer) => {
             const selected = customer.id === customerId;
             return <Pressable key={customer.id} onPress={() => { setCustomerId(customer.id); setCustomerSearch(''); }} style={[styles.pickerOption, { backgroundColor: selected ? colors.primary : colors.surface, borderColor: colors.border }]}>
+              <Text style={{ color: selected ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'C-' + String(customer.customer_number).padStart(4, '0')}</Text>
               <Text style={{ color: selected ? colors.onPrimary : colors.text, fontWeight: '700' }}>{customer.name}</Text>
               {customer.phone ? <Text style={{ color: selected ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{customer.phone}</Text> : null}
             </Pressable>;
@@ -233,7 +234,7 @@ export default function NewWashScreen() {
         {customersQuery.error ? <Text style={{ color: colors.danger, fontSize: 11 }}>Couldn't load customers. You can still save this as a walk-in wash.</Text> : null}
 
         <Text style={[styles.label, { color: colors.text }]}>Saved vehicle (optional)</Text>
-        <TextInput value={vehicleSearch} onChangeText={setVehicleSearch} placeholder="Search registration or vehicle model" placeholderTextColor={colors.mutedText}
+        <TextInput value={vehicleSearch} onChangeText={setVehicleSearch} placeholder="Search vehicle no., registration or model" placeholderTextColor={colors.mutedText}
           style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
         <View style={styles.pickerResults}>
           <Pressable onPress={() => setVehicleId(null)} style={[styles.pickerOption, { backgroundColor: vehicleId === null ? colors.primary : colors.surface, borderColor: colors.border }]}>
@@ -248,6 +249,7 @@ export default function NewWashScreen() {
               if (v.customer_id) setCustomerId(v.customer_id);
               setVehicleSearch('');
             }} style={[styles.pickerOption, { backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border }]}>
+              <Text style={{ color: selected ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'V-' + String(v.vehicle_number).padStart(4, '0')}</Text>
               <Text style={{ color: selected ? colors.onPrimary : colors.text, fontWeight: '700' }}>{v.registration_number || v.make_model || 'Saved vehicle'}</Text>
               {v.make_model && v.registration_number ? <Text style={{ color: selected ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{v.make_model}</Text> : null}
             </Pressable>;
