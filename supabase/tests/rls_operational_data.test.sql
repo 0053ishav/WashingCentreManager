@@ -47,12 +47,12 @@ select extensions.throws_ok(
   null,
   'Manager cannot add workspace members'
 );
+update public.workspaces set name = 'Manager changed this'
+ where id = '10000000-0000-4000-8000-000000000001';
 select extensions.is(
-  (with changed as (
-    update public.workspaces set name = 'Manager changed this'
-     where id = '10000000-0000-4000-8000-000000000001'
-     returning 1
-  ) select count(*)::integer from changed),
+  (select count(*)::integer from public.workspaces
+    where id = '10000000-0000-4000-8000-000000000001'
+      and name = 'Manager changed this'),
   0,
   'Manager cannot update owner-only workspace settings'
 );
