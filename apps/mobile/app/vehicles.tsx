@@ -9,6 +9,7 @@ import { useAppTheme } from '@/theme';
 
 type Vehicle = {
   id: string;
+  vehicle_number: number;
   registration_number: string | null;
   vehicle_category: string | null;
   make_model: string | null;
@@ -38,7 +39,7 @@ export default function VehiclesScreen() {
     enabled: Boolean(workspaceId),
     queryFn: async () => {
       const { data, error } = await supabase.from('vehicles')
-        .select('id, registration_number, vehicle_category, make_model, customer_id, notes')
+        .select('id, vehicle_number, registration_number, vehicle_category, make_model, customer_id, notes')
         .eq('workspace_id', workspaceId!).is('archived_at', null)
         .order('created_at', { ascending: false }).limit(500);
       if (error) throw error;
@@ -84,7 +85,7 @@ export default function VehiclesScreen() {
     if (!q) return vehiclesQuery.data ?? [];
     const customers = new Map((customersQuery.data ?? []).map(c => [c.id, c.name.toLowerCase()]));
     return (vehiclesQuery.data ?? []).filter(v =>
-      (v.registration_number ?? '').toLowerCase().includes(q) ||
+      ('V-' + String(v.vehicle_number).padStart(4, '0')).toLowerCase().includes(q) || (v.registration_number ?? '').toLowerCase().includes(q) ||
       (v.make_model ?? '').toLowerCase().includes(q) ||
       (v.vehicle_category ?? '').toLowerCase().includes(q) ||
       (v.customer_id ? customers.get(v.customer_id)?.includes(q) : false)
@@ -150,7 +151,7 @@ export default function VehiclesScreen() {
         {canManage ? <Pressable onPress={reset} style={[styles.add, { backgroundColor: colors.primary }]}><Text style={{ color: colors.onPrimary, fontWeight: '800' }}>＋ Add</Text></Pressable> : null}
       </View>
 
-      <TextInput value={search} onChangeText={setSearch} placeholder="Search registration, model or customer"
+      <TextInput value={search} onChangeText={setSearch} placeholder="Search vehicle no., registration, model or customer"
         placeholderTextColor={colors.mutedText} style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]} />
 
       {canManage ? <View style={[styles.form, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -189,6 +190,7 @@ export default function VehiclesScreen() {
       {vehiclesQuery.error ? <Text style={{ color: colors.danger }}>Couldn't load vehicles. Pull to refresh.</Text> : null}
       {visible.map(v => <View key={v.id} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <Pressable onPress={() => startEdit(v)} style={{ flex: 1, gap: 4 }}>
+          <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>{'V-' + String(v.vehicle_number).padStart(4, '0')}</Text>
           <Text style={[styles.name, { color: colors.text }]}>{v.registration_number || 'Unregistered vehicle'}</Text>
           <Text style={[styles.sub, { color: colors.mutedText }]}>{(v.vehicle_category ?? 'Vehicle').toUpperCase()} · {v.make_model || 'Model not added'}</Text>
           <Text style={[styles.sub, { color: colors.mutedText }]}>{customerName(v.customer_id)}</Text>
