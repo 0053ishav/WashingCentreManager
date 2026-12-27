@@ -19,8 +19,8 @@ export default function CustomerHistoryScreen() {
     enabled: Boolean(workspaceId && id),
     queryFn: async () => {
       const [customerResult, vehicleResult, directResult] = await Promise.all([
-        supabase.from('customers').select('id,name,phone').eq('workspace_id', workspaceId!).eq('id', id!).maybeSingle(),
-        supabase.from('vehicles').select('id,registration_number,vehicle_category,make_model').eq('workspace_id', workspaceId!).eq('customer_id', id!).is('archived_at', null),
+        supabase.from('customers').select('id,customer_number,name,phone').eq('workspace_id', workspaceId!).eq('id', id!).maybeSingle(),
+        supabase.from('vehicles').select('id,vehicle_number,registration_number,vehicle_category,make_model').eq('workspace_id', workspaceId!).eq('customer_id', id!).is('archived_at', null),
         supabase.from('wash_records').select('id,service_name,price,status,created_at,vehicle_category,vehicle_id')
           .eq('workspace_id', workspaceId!).eq('customer_id', id!).order('created_at', { ascending: false }).limit(200),
       ]);
@@ -58,6 +58,7 @@ export default function CustomerHistoryScreen() {
       {query.error ? <Text style={{color:colors.danger}}>Couldn't load customer history. Pull to refresh.</Text> : null}
       {query.data ? <>
         <View style={[styles.card,{backgroundColor:colors.surface,borderColor:colors.border}]}>
+          <Text style={{color:colors.primary,fontSize:11,fontWeight:'900'}}>{query.data.customer ? 'C-' + String(query.data.customer.customer_number).padStart(4,'0') : ''}</Text>
           <Text style={[styles.name,{color:colors.text}]}>{query.data.customer?.name ?? 'Customer not found'}</Text>
           <Text style={[styles.sub,{color:colors.mutedText}]}>{query.data.customer?.phone || 'No phone number'}</Text>
           <Text style={[styles.sub,{color:colors.mutedText}]}>{query.data.vehicles.length} saved vehicles · {query.data.washes.length} visits</Text>
@@ -65,6 +66,7 @@ export default function CustomerHistoryScreen() {
         <Text style={[styles.section,{color:colors.text}]}>Vehicles</Text>
         {!query.data.vehicles.length ? <Text style={[styles.sub,{color:colors.mutedText}]}>No vehicles linked to this customer.</Text> : null}
         {query.data.vehicles.map(v=><View key={v.id} style={[styles.row,{backgroundColor:colors.surface,borderColor:colors.border}]}>
+          <Text style={{color:colors.primary,fontSize:11,fontWeight:'900'}}>{'V-' + String(v.vehicle_number).padStart(4,'0')}</Text>
           <Text style={[styles.name,{color:colors.text}]}>{v.registration_number || 'Unregistered vehicle'}</Text>
           <Text style={[styles.sub,{color:colors.mutedText}]}>{(v.vehicle_category || 'Vehicle').toUpperCase()} · {v.make_model || 'Model not added'}</Text>
         </View>)}
