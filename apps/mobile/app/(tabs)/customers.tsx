@@ -10,6 +10,7 @@ import { useAppTheme } from '@/theme';
 
 type Customer = {
   id: string;
+  customer_number: number;
   name: string;
   phone: string | null;
   notes: string | null;
@@ -48,7 +49,7 @@ export default function CustomersScreen() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('customers')
-        .select('id, name, phone, notes, created_at')
+        .select('id, customer_number, name, phone, notes, created_at')
         .eq('workspace_id', workspaceId!)
         .is('archived_at', null)
         .order('name')
@@ -62,7 +63,7 @@ export default function CustomersScreen() {
     const term = search.trim().toLowerCase();
     if (!term) return query.data ?? [];
     return (query.data ?? []).filter((customer) =>
-      customer.name.toLowerCase().includes(term) ||
+      ('C-' + String(customer.customer_number).padStart(4, '0')).toLowerCase().includes(term) || customer.name.toLowerCase().includes(term) ||
       (customer.phone ?? '').toLowerCase().includes(term),
     );
   }, [query.data, search]);
@@ -205,7 +206,7 @@ export default function CustomersScreen() {
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Search name or phone"
+            placeholder="Search customer no., name or phone"
             placeholderTextColor={colors.mutedText}
             returnKeyType="search"
             style={[styles.searchInput, { color: colors.text }]}
@@ -245,6 +246,7 @@ export default function CustomersScreen() {
               <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 17 }}>{customer.name.trim().slice(0, 1).toUpperCase()}</Text>
             </View>
             <Pressable accessibilityRole="button" onPress={canManage ? () => openEdit(customer) : undefined} style={{ flex: 1, gap: 4 }}>
+              <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>{'C-' + String(customer.customer_number).padStart(4, '0')}</Text>
               <Text style={[styles.customerName, { color: colors.text }]}>{customer.name}</Text>
               <Text style={[styles.subtitle, { color: colors.mutedText }]}>{customer.phone || 'No phone number'}</Text>
               {customer.notes ? <Text numberOfLines={2} style={[styles.note, { color: colors.mutedText }]}>{customer.notes}</Text> : null}
