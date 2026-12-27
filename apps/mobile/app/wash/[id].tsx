@@ -447,8 +447,10 @@ export default function WashDetailsScreen() {
   <div class="top"><div class="brand">${appIconDataUri ? '<img class="app-icon" src="' + appIconDataUri + '" alt="Washing Centre Manager icon">' : ''}<div><div class="eyebrow">WASHING CENTRE MANAGER</div><h1>Wash report</h1><div style="font-size:14px;font-weight:bold;margin-top:5px">Wash No. W-${String(details.wash.wash_number).padStart(4, '0')}</div><div class="status">${escapeHtml(statusLabels[details.wash.status])}</div></div></div><div class="date">Record date<br><strong>${escapeHtml(formatDate(details.wash.created_at))}</strong></div></div>
   <h2>Customer & vehicle</h2>
   <div class="grid">
+    <div class="item"><div class="label">Customer number</div><div class="value">${details.customer ? 'C-' + String(details.customer.customer_number).padStart(4, '0') : '—'}</div></div>
     <div class="item"><div class="label">Customer</div><div class="value">${escapeHtml(details.customer?.name ?? 'Walk-in')}</div></div>
     <div class="item"><div class="label">Phone</div><div class="value">${escapeHtml(details.customer?.phone ?? '—')}</div></div>
+    <div class="item"><div class="label">Vehicle number</div><div class="value">${details.vehicle ? 'V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : '—'}</div></div>
     <div class="item"><div class="label">Vehicle registration</div><div class="value">${escapeHtml(details.vehicle?.registration_number ?? '—')}</div></div>
     <div class="item"><div class="label">Vehicle</div><div class="value">${escapeHtml(details.vehicle?.make_model || details.vehicle?.vehicle_type || label(details.wash.vehicle_category))}</div></div>
   </div>
@@ -487,8 +489,8 @@ export default function WashDetailsScreen() {
     const cell = (value: string | number | null | undefined) => '"' + String(value ?? '').replaceAll('"', '""') + '"';
     const rows: (string | number | null)[][] = [
       ['Record type','Field','Value'], ['Wash','Wash Number','W-' + String(details.wash.wash_number).padStart(4, '0')], ['Wash','Record ID',details.wash.id],
-      ['Wash','Customer',details.customer?.name ?? 'Walk-in'], ['Wash','Phone',details.customer?.phone ?? ''],
-      ['Wash','Service',details.wash.service_name], ['Wash','Vehicle registration',details.vehicle?.registration_number ?? ''],
+      ['Wash','Customer Number',details.customer ? 'C-' + String(details.customer.customer_number).padStart(4, '0') : ''], ['Wash','Customer',details.customer?.name ?? 'Walk-in'], ['Wash','Phone',details.customer?.phone ?? ''],
+      ['Wash','Service',details.wash.service_name], ['Wash','Vehicle Number',details.vehicle ? 'V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : ''], ['Wash','Vehicle registration',details.vehicle?.registration_number ?? ''],
       ['Wash','Vehicle category',details.wash.vehicle_category], ['Wash','Date',formatDate(details.wash.created_at)],
       ['Wash','Status',statusLabels[details.wash.status]], ['Wash','Amount',washPrice],
       ['Wash','Paid',paidTotal], ['Wash','Balance',outstanding], ['Wash','Notes',details.wash.notes],
