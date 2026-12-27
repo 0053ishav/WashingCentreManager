@@ -70,17 +70,12 @@ select extensions.lives_ok(
 );
 
 select extensions.lives_ok(
-  $select public.remove_workspace_member(
-    (select id from public.workspace_members where user_id = 'test-secondary-owner-remove')
-  )$,
+  'select public.remove_workspace_member((select id from public.workspace_members where user_id = ''test-secondary-owner-remove''))',
   'Primary owner can remove a secondary owner'
 );
 
 select extensions.throws_ok(
-  $select public.update_workspace_member_role(
-    (select id from public.workspace_members where user_id = 'test-primary-owner'),
-    'manager'
-  )$$,
+  'select public.update_workspace_member_role((select id from public.workspace_members where user_id = ''test-primary-owner''), ''manager'')',
   '42501',
   null,
   'Primary owner cannot demote themselves'
