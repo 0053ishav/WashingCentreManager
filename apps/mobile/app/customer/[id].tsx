@@ -21,7 +21,7 @@ export default function CustomerHistoryScreen() {
       const [customerResult, vehicleResult, directResult] = await Promise.all([
         supabase.from('customers').select('id,customer_number,name,phone').eq('workspace_id', workspaceId!).eq('id', id!).maybeSingle(),
         supabase.from('vehicles').select('id,vehicle_number,registration_number,vehicle_category,make_model').eq('workspace_id', workspaceId!).eq('customer_id', id!).is('archived_at', null),
-        supabase.from('wash_records').select('id,service_name,price,status,created_at,vehicle_category,vehicle_id')
+        supabase.from('wash_records').select('id,wash_number,service_name,price,status,created_at,vehicle_category,vehicle_id')
           .eq('workspace_id', workspaceId!).eq('customer_id', id!).order('created_at', { ascending: false }).limit(200),
       ]);
       if (customerResult.error) throw customerResult.error;
@@ -74,7 +74,7 @@ export default function CustomerHistoryScreen() {
         {!query.data.washes.length ? <Text style={[styles.sub,{color:colors.mutedText}]}>No visits recorded yet.</Text> : null}
         {query.data.washes.map(w=><Pressable key={w.id} onPress={()=>router.push({pathname:'/wash/[id]',params:{id:w.id}})}
           style={[styles.row,{backgroundColor:colors.surface,borderColor:colors.border}]}>
-          <View style={{flex:1,gap:4}}><Text style={[styles.name,{color:colors.text}]}>{w.service_name}</Text>
+          <View style={{flex:1,gap:4}}><Text style={{color:colors.primary,fontSize:11,fontWeight:'900'}}>W-{String(w.wash_number).padStart(4,'0')}</Text><Text style={[styles.name,{color:colors.text}]}>{w.service_name}</Text>
             <Text style={[styles.sub,{color:colors.mutedText}]}>{new Date(w.created_at).toLocaleString('en-IN')} · {(w.vehicle_category || 'Vehicle').toUpperCase()}</Text></View>
           <View style={{alignItems:'flex-end',gap:4}}><Text style={[styles.name,{color:colors.text}]}>₹{Number(w.price).toFixed(0)}</Text>
             <Text style={[styles.sub,{color:colors.primary,fontWeight:'700'}]}>{w.status.replace('_',' ')} ›</Text></View>
