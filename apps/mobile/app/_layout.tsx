@@ -206,7 +206,7 @@ function RootLayoutNav() {
 
   return (
     <RouterThemeProvider value={routerTheme}>
-      <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} backgroundColor={colors.background} />
+      <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
           headerShown: false,
