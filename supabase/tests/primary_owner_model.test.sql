@@ -2,7 +2,7 @@
 -- Verifies primary-owner authority and database-enforced role boundaries.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(9);
+select extensions.plan(10);
 
 insert into public.profiles (id, email) values
   ('test-primary-owner', 'primary@example.invalid'),
@@ -43,12 +43,22 @@ select extensions.throws_ok(
 );
 
 select extensions.throws_ok(
-  $$select public.remove_workspace_member(
+  $select public.remove_workspace_member(
     (select id from public.workspace_members where user_id = 'test-primary-owner')
-  )$$,
+  )$,
   '42501',
   null,
   'Secondary owner cannot remove the primary owner'
+);
+
+select extensions.throws_ok(
+  $select public.update_workspace_member_role(
+    (select id from public.workspace_members where user_id = 'test-secondary-owner-remove'),
+    'manager'
+  )$,
+  '42501',
+  null,
+  'Secondary owner cannot demote another owner'
 );
 
 select set_config('request.jwt.claims', '{"sub":"test-primary-owner","role":"authenticated"}', true);
