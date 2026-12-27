@@ -26,6 +26,8 @@ create table private.workspace_wash_counters (
   last_number bigint not null check (last_number >= 0)
 );
 
+alter table private.workspace_wash_counters enable row level security;
+
 insert into private.workspace_wash_counters (workspace_id, last_number)
 select workspace_id, max(wash_number)
   from public.wash_records
