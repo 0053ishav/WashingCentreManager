@@ -151,6 +151,8 @@ export default function WashDetailsScreen() {
   const [editCategory, setEditCategory] = useState('car');
   const [editCustomerId, setEditCustomerId] = useState<string | null>(null);
   const [editVehicleId, setEditVehicleId] = useState<string | null>(null);
+  const [editCustomerSearch, setEditCustomerSearch] = useState('');
+  const [editVehicleSearch, setEditVehicleSearch] = useState('');
   const [editRegistration, setEditRegistration] = useState('');
   const [editStatus, setEditStatus] = useState<WashStatus>('pending');
   const [editPaymentReceived, setEditPaymentReceived] = useState(false);
@@ -719,11 +721,13 @@ export default function WashDetailsScreen() {
               </View>
               {editingWash ? <View style={[styles.editWashForm, { borderColor: colors.border, backgroundColor: colors.background }]}>
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>Customer (optional)</Text>
+                <TextInput value={editCustomerSearch} onChangeText={setEditCustomerSearch} placeholder="Search customer name or phone" placeholderTextColor={colors.mutedText}
+                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
                 <View style={styles.editChoiceRow}>
                   <Pressable onPress={() => { setEditCustomerId(null); setEditVehicleId(null); }} style={[styles.editChoice, { backgroundColor: editCustomerId === null ? colors.primary : colors.surface, borderColor: colors.border }]}>
                     <Text style={{ color: editCustomerId === null ? colors.onPrimary : colors.text, fontWeight: '700' }}>Walk-in</Text>
                   </Pressable>
-                  {(editCustomersQuery.data ?? []).map(customer => <Pressable key={customer.id} onPress={() => setEditCustomerId(customer.id)}
+                  {(editCustomersQuery.data ?? []).filter(customer => !editCustomerSearch.trim() || customer.name.toLowerCase().includes(editCustomerSearch.trim().toLowerCase()) || (customer.phone ?? '').includes(editCustomerSearch.trim())).slice(0, 8).map(customer => <Pressable key={customer.id} onPress={() => { setEditCustomerId(customer.id); setEditCustomerSearch(''); }}
                     style={[styles.editChoice, { backgroundColor: editCustomerId === customer.id ? colors.primary : colors.surface, borderColor: colors.border }]}>
                     <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{customer.name}</Text>
                     {customer.phone ? <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{customer.phone}</Text> : null}
@@ -731,12 +735,15 @@ export default function WashDetailsScreen() {
                 </View>
 
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>Saved vehicle (optional)</Text>
+                <TextInput value={editVehicleSearch} onChangeText={setEditVehicleSearch} placeholder="Search registration or model" placeholderTextColor={colors.mutedText}
+                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
                 <View style={styles.editChoiceRow}>
                   <Pressable onPress={() => { setEditVehicleId(null); setEditRegistration(''); }} style={[styles.editChoice, { backgroundColor: editVehicleId === null ? colors.primary : colors.surface, borderColor: colors.border }]}>
                     <Text style={{ color: editVehicleId === null ? colors.onPrimary : colors.text, fontWeight: '700' }}>New / walk-in vehicle</Text>
                   </Pressable>
-                  {(editVehiclesQuery.data ?? []).filter(vehicle => !vehicle.vehicle_category || vehicle.vehicle_category === editCategory).map(vehicle => <Pressable key={vehicle.id}
-                    onPress={() => { setEditVehicleId(vehicle.id); setEditRegistration(''); if (vehicle.vehicle_category) setEditCategory(vehicle.vehicle_category); if (vehicle.customer_id) setEditCustomerId(vehicle.customer_id); }}
+                  {(editVehiclesQuery.data ?? []).filter(vehicle => (!vehicle.vehicle_category || vehicle.vehicle_category === editCategory) &&
+                    (!editVehicleSearch.trim() || (vehicle.registration_number ?? '').toLowerCase().includes(editVehicleSearch.trim().toLowerCase()) || (vehicle.make_model ?? '').toLowerCase().includes(editVehicleSearch.trim().toLowerCase()))).slice(0, 8).map(vehicle => <Pressable key={vehicle.id}
+                    onPress={() => { setEditVehicleId(vehicle.id); setEditRegistration(''); setEditVehicleSearch(''); if (vehicle.vehicle_category) setEditCategory(vehicle.vehicle_category); if (vehicle.customer_id) setEditCustomerId(vehicle.customer_id); }}
                     style={[styles.editChoice, { backgroundColor: editVehicleId === vehicle.id ? colors.primary : colors.surface, borderColor: colors.border }]}>
                     <Text style={{ color: editVehicleId === vehicle.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{vehicle.registration_number || vehicle.make_model || 'Saved vehicle'}</Text>
                     {vehicle.make_model && vehicle.registration_number ? <Text style={{ color: editVehicleId === vehicle.id ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{vehicle.make_model}</Text> : null}
