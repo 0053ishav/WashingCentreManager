@@ -30,6 +30,7 @@ type Wash = {
   customer_id: string | null;
   customer_name?: string | null;
   registration_number?: string | null;
+  make_model?: string | null;
 };
 
 type Payment = {
@@ -103,7 +104,7 @@ export default function HomeScreen() {
       const washes = (washResult.data ?? []) as Wash[];
       const vehicleIds = [...new Set(washes.map((wash) => wash.vehicle_id).filter((id): id is string => Boolean(id)))];
       const vehiclesResult = vehicleIds.length
-        ? await supabase.from('vehicles').select('id, registration_number, customer_id').eq('workspace_id', workspaceId!).in('id', vehicleIds)
+        ? await supabase.from('vehicles').select('id, registration_number, make_model, customer_id').eq('workspace_id', workspaceId!).in('id', vehicleIds)
         : { data: [], error: null };
       if (vehiclesResult.error) throw vehiclesResult.error;
       const vehicleById = new Map((vehiclesResult.data ?? []).map((vehicle) => [vehicle.id, vehicle]));
@@ -122,6 +123,7 @@ export default function HomeScreen() {
         return {
           ...wash,
           registration_number: vehicle?.registration_number ?? null,
+          make_model: vehicle?.make_model ?? null,
           customer_name: customerId ? customerById.get(customerId)?.name ?? null : null,
         };
       });
@@ -375,12 +377,13 @@ export default function HomeScreen() {
                     <View style={styles.washDetails}>
                       <Text numberOfLines={1} style={[styles.washName, { color: colors.text }]}>{wash.service_name}</Text>
                       <Text style={[styles.washMeta, { color: colors.mutedText }]}>
-                        {wash.customer_name ? [wash.customer_name, wash.registration_number].filter(Boolean).join(' · ') : wash.registration_number || (wash.vehicle_category ?? 'Vehicle').replace('_', ' ').toUpperCase()} · {new Date(wash.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {[wash.customer_name, wash.registration_number, wash.make_model].filter(Boolean).join(' · ') || (wash.vehicle_category ?? 'Vehicle').replace('_', ' ').toUpperCase()} · {new Date(wash.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </Text>
                     </View>
                     <View style={styles.washAmount}>
                       <Text style={[styles.washName, { color: colors.text }]}>{money(Number(wash.price))}</Text>
                       <Text style={[styles.washMeta, { color: colors.mutedText }]}>{statusLabel(wash.status)}</Text>
+                      <Text style={[styles.washMeta, { color: (paymentByWash.get(wash.id) ?? 0) >= Number(wash.price) ? '#16A34A' : (paymentByWash.get(wash.id) ?? 0) > 0 ? '#D97706' : colors.danger, fontWeight: '800' }]}>{(paymentByWash.get(wash.id) ?? 0) >= Number(wash.price) ? 'Paid' : (paymentByWash.get(wash.id) ?? 0) > 0 ? 'Partially paid' : 'Unpaid'}</Text>
                     </View>
                   </Pressable>
                   {canManage && wash.status !== 'completed' && wash.status !== 'cancelled' ? (
