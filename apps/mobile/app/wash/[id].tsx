@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Linking,
   Modal,
   Pressable,
   RefreshControl,
@@ -281,7 +282,6 @@ export default function WashDetailsScreen() {
       const currentPaidTotal = currentDetails.payments.reduce((sum, payment) => sum + (payment.reversed_at ? 0 : Number(payment.amount)), 0);
       const outstanding = Math.max(Number(currentDetails.wash.price) - currentPaidTotal, 0);
       if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter a valid payment amount.');
-      if (amount > outstanding + 0.001) throw new Error('Payment cannot be greater than the outstanding balance.');
 
       const { error } = await supabase.from('payments').insert({
         workspace_id: workspaceId,
@@ -630,10 +630,11 @@ export default function WashDetailsScreen() {
                   <Text style={{ color: colors.text, fontSize: 11, fontWeight: '800' }}>{outstanding <= 0 ? 'Paid in full' : paidTotal > 0 ? 'Partially paid' : 'Unpaid'}</Text>
                 </View>
               </View>
+              {paidTotal > washPrice ? <Text style={[styles.muted, { color: colors.primary }]}>Overpaid by {money(paidTotal - washPrice)}. The extra amount is recorded in this wash's payment history.</Text> : null}
               <View style={[styles.progressTrack, { backgroundColor: colors.background }]}>
                 <View style={[styles.progressFill, { backgroundColor: colors.primary, width: `${paidPercent}%` }]} />
               </View>
-              {canManage && outstanding > 0 && details.wash.status !== 'cancelled' ? (
+              {canManage && details.wash.status !== 'cancelled' ? (
                 <Pressable
                   onPress={() => {
                     setPaymentAmount(outstanding.toFixed(2));
@@ -690,8 +691,22 @@ export default function WashDetailsScreen() {
               <InfoLine label="Vehicle category" value={label(details.wash.vehicle_category)} colors={colors} />
               <InfoLine label="Registration" value={details.vehicle?.registration_number || 'Not registered'} colors={colors} />
               <InfoLine label="Vehicle" value={details.vehicle?.make_model || details.vehicle?.vehicle_type || 'Not added'} colors={colors} />
-              <InfoLine label="Customer" value={details.customer?.name || 'Walk-in / not linked'} colors={colors} />
-              {details.customer?.phone ? <InfoLine label="Phone" value={details.customer.phone} colors={colors} /> : null}
+              <View style={styles.infoLine}>
+                <Text style={[styles.muted, { color: colors.mutedText }]}>Customer</Text>
+                {details.customer?.id ? (
+                  <Pressable onPress={() => router.push({ pathname: '/customer/[id]', params: { id: details.customer!.id } })}>
+                    <Text style={[styles.infoValue, { color: colors.primary, textDecorationLine: 'underline' }]}>{details.customer.name}</Text>
+                  </Pressable>
+                ) : <Text style={[styles.infoValue, { color: colors.text }]}>Walk-in / not linked</Text>}
+              </View>
+              {details.customer?.phone ? (
+                <View style={styles.infoLine}>
+                  <Text style={[styles.muted, { color: colors.mutedText }]}>Phone</Text>
+                  <Pressable onPress={() => void Linking.openURL('tel:' + details.customer!.phone)}>
+                    <Text style={[styles.infoValue, { color: colors.primary, textDecorationLine: 'underline' }]}>{details.customer.phone} · Call</Text>
+                  </Pressable>
+                </View>
+              ) : null}
             </View>
 
             <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
