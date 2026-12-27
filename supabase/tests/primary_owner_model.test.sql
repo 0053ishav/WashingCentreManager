@@ -25,7 +25,7 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"test-secondary-owner","role":"authenticated"}', true);
 
 select extensions.lives_ok(
-  $$$select public.update_workspace_member_role(
+  $$select public.update_workspace_member_role(
     (select id from public.workspace_members where user_id = 'test-promotable-viewer'),
     'manager'
   )$$,
@@ -43,7 +43,7 @@ select extensions.throws_ok(
 );
 
 select extensions.throws_ok(
-  $$$select public.remove_workspace_member(
+  $$select public.remove_workspace_member(
     (select id from public.workspace_members where user_id = 'test-primary-owner')
   )$$,
   '42501',
