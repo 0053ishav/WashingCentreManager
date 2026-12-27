@@ -8,7 +8,7 @@ import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
 import { defaultVehicleIcon, getIconEmoji } from '@/constants/icons';
 import CompleteWashModal, { type CompletionPaymentMethod } from '@/components/CompleteWashModal';
-type Wash = { id: string; service_name: string; price: number; status: string; created_at: string; vehicle_category: string | null; vehicle_id: string | null; customer_id: string | null; registration_number?: string | null; make_model?: string | null; customer_name?: string | null; paid_total?: number; };
+type Wash = { id: string; wash_number: number; service_name: string; price: number; status: string; created_at: string; vehicle_category: string | null; vehicle_id: string | null; customer_id: string | null; registration_number?: string | null; make_model?: string | null; customer_name?: string | null; paid_total?: number; };
 export default function WashesScreen() {
   const router = useRouter(); const supabase = useSupabase(); const queryClient = useQueryClient(); const { activeMembership } = useWorkspace(); const { colors } = useAppTheme();
   const workspaceId = activeMembership?.workspace_id; const canManage = activeMembership?.role !== 'viewer';
@@ -27,7 +27,7 @@ export default function WashesScreen() {
   });
   const categoryIcons = categoryIconsQuery.data ?? {};
   const query = useQuery({ queryKey: ['wash-history', workspaceId], enabled: Boolean(workspaceId), queryFn: async () => {
-    const { data, error } = await supabase.from('wash_records').select('id, service_name, price, status, created_at, vehicle_category, vehicle_id, customer_id').eq('workspace_id', workspaceId!).order('created_at', { ascending: false }).limit(100);
+    const { data, error } = await supabase.from('wash_records').select('id, wash_number, service_name, price, status, created_at, vehicle_category, vehicle_id, customer_id').eq('workspace_id', workspaceId!).order('created_at', { ascending: false }).limit(100);
     if (error) throw error;
     const washes = (data ?? []) as Wash[];
     const vehicleIds = [...new Set(washes.map((wash) => wash.vehicle_id).filter((id): id is string => Boolean(id)))];
@@ -63,7 +63,7 @@ export default function WashesScreen() {
     const q = search.trim().toLowerCase();
     const age = Date.now() - new Date(w.created_at).getTime();
     const matchesDate = dateFilter === 'all' || (dateFilter === '7d' && age <= 7 * 86400000) || (dateFilter === '30d' && age <= 30 * 86400000);
-    return matchesStatus && matchesDate && (!q || w.service_name.toLowerCase().includes(q) || (w.vehicle_category ?? '').toLowerCase().includes(q) || w.status.toLowerCase().includes(q) || (w.registration_number ?? '').toLowerCase().includes(q) || (w.make_model ?? '').toLowerCase().includes(q) || (w.customer_name ?? '').toLowerCase().includes(q));
+    return matchesStatus && matchesDate && (!q || ('W-' + String(w.wash_number).padStart(4, '0')).toLowerCase().includes(q) || w.service_name.toLowerCase().includes(q) || (w.vehicle_category ?? '').toLowerCase().includes(q) || w.status.toLowerCase().includes(q) || (w.registration_number ?? '').toLowerCase().includes(q) || (w.make_model ?? '').toLowerCase().includes(q) || (w.customer_name ?? '').toLowerCase().includes(q));
   });
   const completeMutation = useMutation({
     mutationFn: async ({ washId, paid, method }: { washId: string; paid: boolean; method: CompletionPaymentMethod }) => {
@@ -100,7 +100,7 @@ export default function WashesScreen() {
             progressBackgroundColor={colors.surface} />}>
     <View style={styles.heading}><View><Text style={[styles.title, { color: colors.text }]}>Wash history</Text><Text style={[styles.subtitle, { color: colors.mutedText }]}>Recent activity from this workspace.</Text></View>
       {canManage ? <Pressable onPress={() => router.push('/new-wash')} style={[styles.button, { backgroundColor: colors.primary }]}><Text style={{ color: colors.onPrimary, fontWeight: '800' }}>＋ New</Text></Pressable> : null}</View>
-    <TextInput value={search} onChangeText={setSearch} placeholder="Search vehicle, customer, service or status"
+    <TextInput value={search} onChangeText={setSearch} placeholder="Search wash no., vehicle, customer or service"
       placeholderTextColor={colors.mutedText} style={[styles.search, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]} />
     <View style={styles.filters}>{[{value:'all',label:'All'},{value:'pending',label:'Pending'},{value:'in_progress',label:'In progress'},{value:'completed',label:'Completed'},{value:'cancelled',label:'Cancelled'}].map(f=>
       <Pressable key={f.value} onPress={()=>setStatusFilter(f.value)} style={[styles.filter,{backgroundColor:statusFilter===f.value?colors.primary:colors.surface,borderColor:colors.border}]}>
@@ -121,7 +121,7 @@ export default function WashesScreen() {
         style={styles.rowContent}
       >
         <View style={[styles.vehicleIcon, { backgroundColor: colors.background, borderColor: colors.border }]}><Text style={styles.vehicleEmoji}>{getIconEmoji(categoryIcons[w.vehicle_category ?? ''] ?? defaultVehicleIcon(w.vehicle_category ?? ''))}</Text></View>
-        <View style={{ flex: 1, gap: 4 }}><Text style={[styles.name, { color: colors.text }]}>{w.registration_number || w.make_model || (w.vehicle_category ?? 'Vehicle').toUpperCase()}</Text><Text style={[styles.subtitle, { color: colors.mutedText }]}>{[w.make_model, w.customer_name, w.service_name].filter(Boolean).join(' · ')}</Text><Text style={[styles.subtitle, { color: colors.mutedText }]}>{new Date(w.created_at).toLocaleString()}</Text></View>
+        <View style={{ flex: 1, gap: 4 }}><Text style={{ color: colors.primary, fontSize: 11, fontWeight: "800" }}>{"W-" + String(w.wash_number).padStart(4, "0")}</Text><Text style={[styles.name, { color: colors.text }]}>{w.registration_number || w.make_model || (w.vehicle_category ?? 'Vehicle').toUpperCase()}</Text><Text style={[styles.subtitle, { color: colors.mutedText }]}>{[w.make_model, w.customer_name, w.service_name].filter(Boolean).join(' · ')}</Text><Text style={[styles.subtitle, { color: colors.mutedText }]}>{new Date(w.created_at).toLocaleString()}</Text></View>
         <View style={{ alignItems: 'flex-end', gap: 4 }}><Text style={[styles.name, { color: colors.text }]}>₹{Number(w.price).toFixed(0)}</Text><Text style={[styles.subtitle, { color: colors.mutedText }]}>{w.status.replace('_', ' ')}</Text><Text style={[styles.subtitle, { color: (w.paid_total ?? 0) >= Number(w.price) ? '#16A34A' : (w.paid_total ?? 0) > 0 ? '#D97706' : colors.danger, fontWeight: '800' }]}>{(w.paid_total ?? 0) >= Number(w.price) ? 'Paid' : (w.paid_total ?? 0) > 0 ? 'Partially paid' : 'Unpaid'}</Text></View>
       </Pressable>
       {canManage && w.status !== 'completed' && w.status !== 'cancelled' ? <Pressable accessibilityRole="button" accessibilityLabel={'Mark ' + w.service_name + ' as completed'} disabled={completeMutation.isPending} onPress={() => setWashToComplete(w)} hitSlop={6} style={[styles.completeButton, { backgroundColor: colors.primary, opacity: completeMutation.isPending ? 0.55 : 1 }]}><Text style={[styles.completeButtonText, { color: colors.onPrimary }]}>✓</Text></Pressable> : null}
