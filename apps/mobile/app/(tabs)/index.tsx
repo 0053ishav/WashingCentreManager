@@ -30,6 +30,8 @@ type Wash = {
   vehicle_id: string | null;
   customer_id: string | null;
   customer_name?: string | null;
+  customer_number?: number | null;
+  vehicle_number?: number | null;
   registration_number?: string | null;
   make_model?: string | null;
 };
@@ -105,7 +107,7 @@ export default function HomeScreen() {
       const washes = (washResult.data ?? []) as Wash[];
       const vehicleIds = [...new Set(washes.map((wash) => wash.vehicle_id).filter((id): id is string => Boolean(id)))];
       const vehiclesResult = vehicleIds.length
-        ? await supabase.from('vehicles').select('id, registration_number, make_model, customer_id').eq('workspace_id', workspaceId!).in('id', vehicleIds)
+        ? await supabase.from('vehicles').select('id, vehicle_number, registration_number, make_model, customer_id').eq('workspace_id', workspaceId!).in('id', vehicleIds)
         : { data: [], error: null };
       if (vehiclesResult.error) throw vehiclesResult.error;
       const vehicleById = new Map((vehiclesResult.data ?? []).map((vehicle) => [vehicle.id, vehicle]));
@@ -114,7 +116,7 @@ export default function HomeScreen() {
         ...(vehiclesResult.data ?? []).map((vehicle) => vehicle.customer_id),
       ].filter((id): id is string => Boolean(id)))];
       const customersResult = customerIds.length
-        ? await supabase.from('customers').select('id, name').eq('workspace_id', workspaceId!).in('id', customerIds)
+        ? await supabase.from('customers').select('id, customer_number, name').eq('workspace_id', workspaceId!).in('id', customerIds)
         : { data: [], error: null };
       if (customersResult.error) throw customersResult.error;
       const customerById = new Map((customersResult.data ?? []).map((customer) => [customer.id, customer]));
@@ -124,6 +126,8 @@ export default function HomeScreen() {
         return {
           ...wash,
           registration_number: vehicle?.registration_number ?? null,
+          vehicle_number: vehicle?.vehicle_number ?? null,
+          customer_number: customerId ? customerById.get(customerId)?.customer_number ?? null : null,
           make_model: vehicle?.make_model ?? null,
           customer_name: customerId ? customerById.get(customerId)?.name ?? null : null,
         };
@@ -379,7 +383,7 @@ export default function HomeScreen() {
                       <Text style={[styles.washMeta, { color: colors.primary, fontWeight: '800' }]}>{'W-' + String(wash.wash_number).padStart(4, '0')}</Text>
                       <Text numberOfLines={1} style={[styles.washName, { color: colors.text }]}>{wash.service_name}</Text>
                       <Text style={[styles.washMeta, { color: colors.mutedText }]}>
-                        {[wash.customer_name, wash.registration_number, wash.make_model].filter(Boolean).join(' · ') || (wash.vehicle_category ?? 'Vehicle').replace('_', ' ').toUpperCase()} · {new Date(wash.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {[wash.customer_number ? 'C-' + String(wash.customer_number).padStart(4, '0') : null, wash.customer_name, wash.vehicle_number ? 'V-' + String(wash.vehicle_number).padStart(4, '0') : null, wash.registration_number, wash.make_model].filter(Boolean).join(' · ') || (wash.vehicle_category ?? 'Vehicle').replace('_', ' ').toUpperCase()} · {new Date(wash.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </Text>
                     </View>
                     <View style={styles.washAmount}>
