@@ -44,13 +44,14 @@ type Wash = {
 
 type Vehicle = {
   id: string;
+  vehicle_number: number;
   registration_number: string | null;
   vehicle_type: string | null;
   make_model: string | null;
   customer_id: string | null;
 };
 
-type Customer = { id: string; name: string; phone: string | null };
+type Customer = { id: string; customer_number: number; name: string; phone: string | null };
 type Payment = {
   id: string;
   amount: number | string;
@@ -178,7 +179,7 @@ export default function WashDetailsScreen() {
     enabled: Boolean(workspaceId && editingWash),
     queryFn: async () => {
       const { data, error } = await supabase.from('customers')
-        .select('id, name, phone').eq('workspace_id', workspaceId!)
+        .select('id, customer_number, name, phone').eq('workspace_id', workspaceId!)
         .is('archived_at', null).order('name').limit(300);
       if (error) throw error;
       return data ?? [];
@@ -189,7 +190,7 @@ export default function WashDetailsScreen() {
     enabled: Boolean(workspaceId && editingWash),
     queryFn: async () => {
       const { data, error } = await supabase.from('vehicles')
-        .select('id, registration_number, vehicle_category, make_model, customer_id')
+        .select('id, vehicle_number, registration_number, vehicle_category, make_model, customer_id')
         .eq('workspace_id', workspaceId!).is('archived_at', null)
         .order('created_at', { ascending: false }).limit(300);
       if (error) throw error;
@@ -213,7 +214,7 @@ export default function WashDetailsScreen() {
       if (washData.vehicle_id) {
         const { data, error } = await supabase
           .from('vehicles')
-          .select('id, registration_number, vehicle_type, make_model, customer_id')
+          .select('id, vehicle_number, registration_number, vehicle_type, make_model, customer_id')
           .eq('id', washData.vehicle_id)
           .eq('workspace_id', workspaceId!)
           .maybeSingle();
@@ -226,7 +227,7 @@ export default function WashDetailsScreen() {
       if (customerId) {
         const { data, error } = await supabase
           .from('customers')
-          .select('id, name, phone')
+          .select('id, customer_number, name, phone')
           .eq('id', customerId)
           .eq('workspace_id', workspaceId!)
           .maybeSingle();
@@ -388,9 +389,11 @@ export default function WashDetailsScreen() {
     if (!details) return '';
     return [
       'WASH RECEIPT', 'Wash No: W-' + String(details.wash.wash_number).padStart(4, '0'), 'Customer: ' + (details.customer?.name ?? 'Walk-in'),
+      details.customer ? 'Customer No: C-' + String(details.customer.customer_number).padStart(4, '0') : null,
       details.customer?.phone ? 'Phone: ' + details.customer.phone : null,
       'Service: ' + details.wash.service_name,
       'Vehicle: ' + (details.vehicle?.registration_number || label(details.wash.vehicle_category)),
+      details.vehicle ? 'Vehicle No: V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : null,
       'Date: ' + formatDate(details.wash.created_at), 'Amount: ' + money(washPrice),
       'Paid: ' + money(paidTotal), 'Balance: ' + money(outstanding),
       'Status: ' + statusLabels[details.wash.status],
