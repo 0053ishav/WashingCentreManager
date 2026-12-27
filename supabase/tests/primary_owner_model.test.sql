@@ -43,19 +43,14 @@ select extensions.throws_ok(
 );
 
 select extensions.throws_ok(
-  $select public.remove_workspace_member(
-    (select id from public.workspace_members where user_id = 'test-primary-owner')
-  )$,
+  'select public.remove_workspace_member((select id from public.workspace_members where user_id = ''test-primary-owner''))',
   '42501',
   null,
   'Secondary owner cannot remove the primary owner'
 );
 
 select extensions.throws_ok(
-  $select public.update_workspace_member_role(
-    (select id from public.workspace_members where user_id = 'test-secondary-owner-remove'),
-    'manager'
-  )$,
+  'select public.update_workspace_member_role((select id from public.workspace_members where user_id = ''test-secondary-owner-remove''), ''manager'')',
   '42501',
   null,
   'Secondary owner cannot demote another owner'
