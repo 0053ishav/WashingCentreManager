@@ -32,7 +32,7 @@ export default function CustomerHistoryScreen() {
       let linked: typeof directResult.data = [];
       if (vehicleIds.length) {
         const { data, error } = await supabase.from('wash_records')
-          .select('id,service_name,price,status,created_at,vehicle_category,vehicle_id')
+          .select('id,wash_number,service_name,price,status,created_at,vehicle_category,vehicle_id')
           .eq('workspace_id', workspaceId!).in('vehicle_id', vehicleIds)
           .order('created_at', { ascending: false }).limit(200);
         if (error) throw error;
