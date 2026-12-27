@@ -702,7 +702,7 @@ export default function WashDetailsScreen() {
               {details.customer?.phone ? (
                 <View style={styles.infoLine}>
                   <Text style={[styles.muted, { color: colors.mutedText }]}>Phone</Text>
-                  <Pressable onPress={() => void Linking.openURL('tel:' + details.customer!.phone)}>
+                  <Pressable onPress={() => void Linking.openURL('tel:' + details.customer!.phone).catch(() => Alert.alert('Unable to place call', 'This device could not open the phone app.'))}>
                     <Text style={[styles.infoValue, { color: colors.primary, textDecorationLine: 'underline' }]}>{details.customer.phone} · Call</Text>
                   </Pressable>
                 </View>
