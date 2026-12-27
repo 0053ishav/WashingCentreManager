@@ -2,11 +2,12 @@
 -- Verifies primary-owner authority and database-enforced role boundaries.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(8);
+select extensions.plan(9);
 
 insert into public.profiles (id, email) values
   ('test-primary-owner', 'primary@example.invalid'),
   ('test-secondary-owner', 'secondary@example.invalid'),
+  ('test-secondary-owner-remove', 'secondary-remove@example.invalid'),
   ('test-promotable-manager', 'manager@example.invalid'),
   ('test-promotable-viewer', 'viewer@example.invalid');
 
@@ -16,6 +17,7 @@ insert into public.workspaces (id, name, created_by) values
 insert into public.workspace_members (workspace_id, user_id, role, is_primary_owner) values
   ('30000000-0000-4000-8000-000000000001', 'test-primary-owner', 'owner', true),
   ('30000000-0000-4000-8000-000000000001', 'test-secondary-owner', 'owner', false),
+  ('30000000-0000-4000-8000-000000000001', 'test-secondary-owner-remove', 'owner', false),
   ('30000000-0000-4000-8000-000000000001', 'test-promotable-manager', 'manager', false),
   ('30000000-0000-4000-8000-000000000001', 'test-promotable-viewer', 'viewer', false);
 
@@ -67,8 +69,15 @@ select extensions.lives_ok(
   'Primary owner can demote a secondary owner'
 );
 
+select extensions.lives_ok(
+  $select public.remove_workspace_member(
+    (select id from public.workspace_members where user_id = 'test-secondary-owner-remove')
+  )$,
+  'Primary owner can remove a secondary owner'
+);
+
 select extensions.throws_ok(
-  $$select public.update_workspace_member_role(
+  $select public.update_workspace_member_role(
     (select id from public.workspace_members where user_id = 'test-primary-owner'),
     'manager'
   )$$,
