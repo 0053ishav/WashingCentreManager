@@ -195,7 +195,7 @@ export default function TeamMembersScreen() {
       <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
         <View style={styles.container}>
           <Text style={[styles.title, { color: colors.text }]}>Team Members</Text>
-          <Text style={{ color: colors.mutedText }}>Only the workspace owner can manage team members.</Text>
+          <Text style={{ color: colors.mutedText }}>Only workspace owners can manage team members.</Text>
           <Pressable onPress={() => router.back()} style={[styles.secondaryButton, { borderColor: colors.border }]}>
             <Text style={{ color: colors.text, fontWeight: '700' }}>Go back</Text>
           </Pressable>
@@ -281,9 +281,11 @@ export default function TeamMembersScreen() {
                       <Text style={{ color: colors.text, fontSize: 11, fontWeight: '800' }}>Demote to viewer</Text>
                     </Pressable>
                   ) : null}
-                  <Pressable onPress={() => confirmRemove(member)} style={styles.removeButton}>
-                    <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '800' }}>Remove access</Text>
-                  </Pressable>
+                  {(member.role !== 'owner' || isCurrentUserPrimaryOwner) ? (
+                    <Pressable onPress={() => confirmRemove(member)} style={styles.removeButton}>
+                      <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '800' }}>Remove access</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               ) : null}
             </View>
