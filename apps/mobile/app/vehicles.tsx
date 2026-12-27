@@ -72,7 +72,7 @@ export default function VehiclesScreen() {
     enabled: Boolean(workspaceId && editing?.id),
     queryFn: async () => {
       const { data, error } = await supabase.from('wash_records')
-        .select('id, service_name, status, price, created_at')
+        .select('id, wash_number, service_name, status, price, created_at')
         .eq('workspace_id', workspaceId!).eq('vehicle_id', editing!.id)
         .order('created_at', { ascending: false }).limit(50);
       if (error) throw error;
@@ -172,7 +172,7 @@ export default function VehiclesScreen() {
             <Text style={{ color: !customerId ? colors.onPrimary : colors.text }}>None</Text></Pressable>
           {(customersQuery.data ?? []).map(c => <Pressable key={c.id} onPress={() => setCustomerId(c.id)}
             style={[styles.choice, { backgroundColor: customerId === c.id ? colors.primary : colors.background, borderColor: colors.border }]}>
-            <Text style={{ color: customerId === c.id ? colors.onPrimary : colors.text }}>{c.name}</Text></Pressable>)}
+            <Text style={{ color: customerId === c.id ? colors.onPrimary : colors.text }}>{'C-' + String(c.customer_number).padStart(4, '0') + ' · ' + c.name}</Text></Pressable>)}
         </View>
         <Text style={[styles.label, { color: colors.text }]}>Notes</Text>
         <TextInput value={notes} onChangeText={setNotes} placeholder="Optional details" placeholderTextColor={colors.mutedText}
@@ -204,7 +204,7 @@ export default function VehiclesScreen() {
           {historyQuery.isPending ? <ActivityIndicator color={colors.primary} /> : null}
           {(historyQuery.data ?? []).map(w => <Pressable key={w.id} onPress={() => router.push({ pathname: '/wash/[id]', params: { id: w.id } })}
             style={{ paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={{ color: colors.text, fontSize: 12 }}>{w.service_name} · {w.status.replace('_', ' ')}</Text>
+            <Text style={{ color: colors.text, fontSize: 12 }}>W-{String(w.wash_number).padStart(4, '0')} · {w.service_name} · {w.status.replace('_', ' ')}</Text>
             <Text style={{ color: colors.primary, fontSize: 12 }}>₹{Number(w.price).toFixed(0)} ›</Text>
           </Pressable>)}
           {!historyQuery.isPending && !historyQuery.data?.length ? <Text style={[styles.sub, { color: colors.mutedText }]}>No visits recorded yet.</Text> : null}
