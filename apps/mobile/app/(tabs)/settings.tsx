@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAppTheme, type ThemePreference } from '@/theme';
 
@@ -12,6 +13,7 @@ export default function SettingsScreen() {
   const { colors, preference, setPreference } = useAppTheme();
 
   return (
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <Text style={[styles.title, { color: colors.text }]}>Settings</Text>
       <Text style={[styles.sectionTitle, { color: colors.text }]}>Appearance</Text>
@@ -46,6 +48,7 @@ export default function SettingsScreen() {
         })}
       </View>
     </View>
+    </SafeAreaView>
   );
 }
 
