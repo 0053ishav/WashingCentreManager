@@ -2,7 +2,7 @@
 -- Verifies primary-owner authority and database-enforced role boundaries.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(8);
+select extensions.plan(9);
 
 insert into public.profiles (id, email) values
   ('test-primary-owner', 'primary@example.invalid'),
@@ -20,6 +20,18 @@ insert into public.workspace_members (workspace_id, user_id, role, is_primary_ow
   ('30000000-0000-4000-8000-000000000001', 'test-promotable-viewer', 'viewer', false);
 
 set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"test-primary-owner","role":"authenticated"}', true);
+select public.create_workspace('Primary Owner Bootstrap Test');
+select extensions.is(
+  (select count(*)::integer from public.workspace_members wm
+    join public.workspaces w on w.id = wm.workspace_id
+   where w.name = 'Primary Owner Bootstrap Test'
+     and wm.user_id = 'test-primary-owner'
+     and wm.role = 'owner' and wm.is_primary_owner),
+  1,
+  'New workspace creator is assigned as primary owner'
+);
+
 select set_config('request.jwt.claims', '{"sub":"test-secondary-owner","role":"authenticated"}', true);
 
 select extensions.lives_ok(
