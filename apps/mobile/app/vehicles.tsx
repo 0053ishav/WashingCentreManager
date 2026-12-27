@@ -9,13 +9,14 @@ import { useAppTheme } from '@/theme';
 
 type Vehicle = {
   id: string;
+  vehicle_number: number;
   registration_number: string | null;
   vehicle_category: string | null;
   make_model: string | null;
   customer_id: string | null;
   notes: string | null;
 };
-type Customer = { id: string; name: string; phone: string | null };
+type Customer = { id: string; customer_number: number; name: string; phone: string | null };
 
 export default function VehiclesScreen() {
   const router = useRouter();
@@ -38,7 +39,7 @@ export default function VehiclesScreen() {
     enabled: Boolean(workspaceId),
     queryFn: async () => {
       const { data, error } = await supabase.from('vehicles')
-        .select('id, registration_number, vehicle_category, make_model, customer_id, notes')
+        .select('id, vehicle_number, registration_number, vehicle_category, make_model, customer_id, notes')
         .eq('workspace_id', workspaceId!).is('archived_at', null)
         .order('created_at', { ascending: false }).limit(500);
       if (error) throw error;
@@ -50,7 +51,7 @@ export default function VehiclesScreen() {
     enabled: Boolean(workspaceId),
     queryFn: async () => {
       const { data, error } = await supabase.from('customers')
-        .select('id, name, phone').eq('workspace_id', workspaceId!)
+        .select('id, customer_number, name, phone').eq('workspace_id', workspaceId!)
         .is('archived_at', null).order('name').limit(500);
       if (error) throw error;
       return (data ?? []) as Customer[];
@@ -71,7 +72,7 @@ export default function VehiclesScreen() {
     enabled: Boolean(workspaceId && editing?.id),
     queryFn: async () => {
       const { data, error } = await supabase.from('wash_records')
-        .select('id, service_name, status, price, created_at')
+        .select('id, wash_number, service_name, status, price, created_at')
         .eq('workspace_id', workspaceId!).eq('vehicle_id', editing!.id)
         .order('created_at', { ascending: false }).limit(50);
       if (error) throw error;
@@ -82,9 +83,9 @@ export default function VehiclesScreen() {
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return vehiclesQuery.data ?? [];
-    const customers = new Map((customersQuery.data ?? []).map(c => [c.id, c.name.toLowerCase()]));
+    const customers = new Map((customersQuery.data ?? []).map(c => [c.id, ('C-' + String(c.customer_number).padStart(4, '0') + ' ' + c.name).toLowerCase()]));
     return (vehiclesQuery.data ?? []).filter(v =>
-      (v.registration_number ?? '').toLowerCase().includes(q) ||
+      ('V-' + String(v.vehicle_number).padStart(4, '0')).toLowerCase().includes(q) || (v.registration_number ?? '').toLowerCase().includes(q) ||
       (v.make_model ?? '').toLowerCase().includes(q) ||
       (v.vehicle_category ?? '').toLowerCase().includes(q) ||
       (v.customer_id ? customers.get(v.customer_id)?.includes(q) : false)
@@ -137,7 +138,7 @@ export default function VehiclesScreen() {
       else { await client.invalidateQueries({ queryKey: ['vehicles', workspaceId] }); if (editing?.id === vehicle.id) reset(); }
     }},
   ]);
-  const customerName = (id: string | null) => customersQuery.data?.find(c => c.id === id)?.name ?? 'No customer linked';
+  const customerName = (id: string | null) => { const customer = customersQuery.data?.find(c => c.id === id); return customer ? 'C-' + String(customer.customer_number).padStart(4, '0') + ' · ' + customer.name : 'No customer linked'; };
 
   return <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled"
@@ -150,7 +151,7 @@ export default function VehiclesScreen() {
         {canManage ? <Pressable onPress={reset} style={[styles.add, { backgroundColor: colors.primary }]}><Text style={{ color: colors.onPrimary, fontWeight: '800' }}>＋ Add</Text></Pressable> : null}
       </View>
 
-      <TextInput value={search} onChangeText={setSearch} placeholder="Search registration, model or customer"
+      <TextInput value={search} onChangeText={setSearch} placeholder="Search vehicle no., registration, model or customer"
         placeholderTextColor={colors.mutedText} style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]} />
 
       {canManage ? <View style={[styles.form, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -171,7 +172,7 @@ export default function VehiclesScreen() {
             <Text style={{ color: !customerId ? colors.onPrimary : colors.text }}>None</Text></Pressable>
           {(customersQuery.data ?? []).map(c => <Pressable key={c.id} onPress={() => setCustomerId(c.id)}
             style={[styles.choice, { backgroundColor: customerId === c.id ? colors.primary : colors.background, borderColor: colors.border }]}>
-            <Text style={{ color: customerId === c.id ? colors.onPrimary : colors.text }}>{c.name}</Text></Pressable>)}
+            <Text style={{ color: customerId === c.id ? colors.onPrimary : colors.text }}>{'C-' + String(c.customer_number).padStart(4, '0') + ' · ' + c.name}</Text></Pressable>)}
         </View>
         <Text style={[styles.label, { color: colors.text }]}>Notes</Text>
         <TextInput value={notes} onChangeText={setNotes} placeholder="Optional details" placeholderTextColor={colors.mutedText}
@@ -189,6 +190,7 @@ export default function VehiclesScreen() {
       {vehiclesQuery.error ? <Text style={{ color: colors.danger }}>Couldn't load vehicles. Pull to refresh.</Text> : null}
       {visible.map(v => <View key={v.id} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <Pressable onPress={() => startEdit(v)} style={{ flex: 1, gap: 4 }}>
+          <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>{'V-' + String(v.vehicle_number).padStart(4, '0')}</Text>
           <Text style={[styles.name, { color: colors.text }]}>{v.registration_number || 'Unregistered vehicle'}</Text>
           <Text style={[styles.sub, { color: colors.mutedText }]}>{(v.vehicle_category ?? 'Vehicle').toUpperCase()} · {v.make_model || 'Model not added'}</Text>
           <Text style={[styles.sub, { color: colors.mutedText }]}>{customerName(v.customer_id)}</Text>
@@ -202,7 +204,7 @@ export default function VehiclesScreen() {
           {historyQuery.isPending ? <ActivityIndicator color={colors.primary} /> : null}
           {(historyQuery.data ?? []).map(w => <Pressable key={w.id} onPress={() => router.push({ pathname: '/wash/[id]', params: { id: w.id } })}
             style={{ paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={{ color: colors.text, fontSize: 12 }}>{w.service_name} · {w.status.replace('_', ' ')}</Text>
+            <Text style={{ color: colors.text, fontSize: 12 }}>W-{String(w.wash_number).padStart(4, '0')} · {w.service_name} · {w.status.replace('_', ' ')}</Text>
             <Text style={{ color: colors.primary, fontSize: 12 }}>₹{Number(w.price).toFixed(0)} ›</Text>
           </Pressable>)}
           {!historyQuery.isPending && !historyQuery.data?.length ? <Text style={[styles.sub, { color: colors.mutedText }]}>No visits recorded yet.</Text> : null}

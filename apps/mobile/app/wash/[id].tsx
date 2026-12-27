@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Linking,
   Modal,
   Pressable,
   RefreshControl,
@@ -29,6 +30,7 @@ type PaymentMethod = 'cash' | 'upi' | 'card' | 'other';
 
 type Wash = {
   id: string;
+  wash_number: number;
   vehicle_id: string | null;
   customer_id: string | null;
   service_name: string;
@@ -42,13 +44,14 @@ type Wash = {
 
 type Vehicle = {
   id: string;
+  vehicle_number: number;
   registration_number: string | null;
   vehicle_type: string | null;
   make_model: string | null;
   customer_id: string | null;
 };
 
-type Customer = { id: string; name: string; phone: string | null };
+type Customer = { id: string; customer_number: number; name: string; phone: string | null };
 type Payment = {
   id: string;
   amount: number | string;
@@ -150,6 +153,8 @@ export default function WashDetailsScreen() {
   const [editCategory, setEditCategory] = useState('car');
   const [editCustomerId, setEditCustomerId] = useState<string | null>(null);
   const [editVehicleId, setEditVehicleId] = useState<string | null>(null);
+  const [editCustomerSearch, setEditCustomerSearch] = useState('');
+  const [editVehicleSearch, setEditVehicleSearch] = useState('');
   const [editRegistration, setEditRegistration] = useState('');
   const [editStatus, setEditStatus] = useState<WashStatus>('pending');
   const [editPaymentReceived, setEditPaymentReceived] = useState(false);
@@ -174,7 +179,7 @@ export default function WashDetailsScreen() {
     enabled: Boolean(workspaceId && editingWash),
     queryFn: async () => {
       const { data, error } = await supabase.from('customers')
-        .select('id, name, phone').eq('workspace_id', workspaceId!)
+        .select('id, customer_number, name, phone').eq('workspace_id', workspaceId!)
         .is('archived_at', null).order('name').limit(300);
       if (error) throw error;
       return data ?? [];
@@ -185,7 +190,7 @@ export default function WashDetailsScreen() {
     enabled: Boolean(workspaceId && editingWash),
     queryFn: async () => {
       const { data, error } = await supabase.from('vehicles')
-        .select('id, registration_number, vehicle_category, make_model, customer_id')
+        .select('id, vehicle_number, registration_number, vehicle_category, make_model, customer_id')
         .eq('workspace_id', workspaceId!).is('archived_at', null)
         .order('created_at', { ascending: false }).limit(300);
       if (error) throw error;
@@ -198,7 +203,7 @@ export default function WashDetailsScreen() {
     queryFn: async () => {
       const { data: washData, error: washError } = await supabase
         .from('wash_records')
-        .select('id, vehicle_id, customer_id, service_name, price, status, notes, created_at, completed_at, vehicle_category')
+        .select('id, wash_number, vehicle_id, customer_id, service_name, price, status, notes, created_at, completed_at, vehicle_category')
         .eq('id', id)
         .eq('workspace_id', workspaceId!)
         .maybeSingle();
@@ -209,7 +214,7 @@ export default function WashDetailsScreen() {
       if (washData.vehicle_id) {
         const { data, error } = await supabase
           .from('vehicles')
-          .select('id, registration_number, vehicle_type, make_model, customer_id')
+          .select('id, vehicle_number, registration_number, vehicle_type, make_model, customer_id')
           .eq('id', washData.vehicle_id)
           .eq('workspace_id', workspaceId!)
           .maybeSingle();
@@ -222,7 +227,7 @@ export default function WashDetailsScreen() {
       if (customerId) {
         const { data, error } = await supabase
           .from('customers')
-          .select('id, name, phone')
+          .select('id, customer_number, name, phone')
           .eq('id', customerId)
           .eq('workspace_id', workspaceId!)
           .maybeSingle();
@@ -281,7 +286,6 @@ export default function WashDetailsScreen() {
       const currentPaidTotal = currentDetails.payments.reduce((sum, payment) => sum + (payment.reversed_at ? 0 : Number(payment.amount)), 0);
       const outstanding = Math.max(Number(currentDetails.wash.price) - currentPaidTotal, 0);
       if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter a valid payment amount.');
-      if (amount > outstanding + 0.001) throw new Error('Payment cannot be greater than the outstanding balance.');
 
       const { error } = await supabase.from('payments').insert({
         workspace_id: workspaceId,
@@ -384,10 +388,12 @@ export default function WashDetailsScreen() {
   const receiptText = () => {
     if (!details) return '';
     return [
-      'WASH RECEIPT', 'Customer: ' + (details.customer?.name ?? 'Walk-in'),
+      'WASH RECEIPT', 'Wash No: W-' + String(details.wash.wash_number).padStart(4, '0'), 'Customer: ' + (details.customer?.name ?? 'Walk-in'),
+      details.customer ? 'Customer No: C-' + String(details.customer.customer_number).padStart(4, '0') : null,
       details.customer?.phone ? 'Phone: ' + details.customer.phone : null,
       'Service: ' + details.wash.service_name,
       'Vehicle: ' + (details.vehicle?.registration_number || label(details.wash.vehicle_category)),
+      details.vehicle ? 'Vehicle No: V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : null,
       'Date: ' + formatDate(details.wash.created_at), 'Amount: ' + money(washPrice),
       'Paid: ' + money(paidTotal), 'Balance: ' + money(outstanding),
       'Status: ' + statusLabels[details.wash.status],
@@ -438,11 +444,13 @@ export default function WashDetailsScreen() {
   .notes { border:1px solid #e4e7ec; border-radius:8px; padding:10px; white-space:pre-wrap; }
   footer { margin-top:28px; border-top:1px solid #eaecf0; padding-top:9px; color:#98a2b3; font-size:9px; text-align:center; }
 </style></head><body>
-  <div class="top"><div class="brand">${appIconDataUri ? '<img class="app-icon" src="' + appIconDataUri + '" alt="Washing Centre Manager icon">' : ''}<div><div class="eyebrow">WASHING CENTRE MANAGER</div><h1>Wash report</h1><div class="status">${escapeHtml(statusLabels[details.wash.status])}</div></div></div><div class="date">Record date<br><strong>${escapeHtml(formatDate(details.wash.created_at))}</strong></div></div>
+  <div class="top"><div class="brand">${appIconDataUri ? '<img class="app-icon" src="' + appIconDataUri + '" alt="Washing Centre Manager icon">' : ''}<div><div class="eyebrow">WASHING CENTRE MANAGER</div><h1>Wash report</h1><div style="font-size:14px;font-weight:bold;margin-top:5px">Wash No. W-${String(details.wash.wash_number).padStart(4, '0')}</div><div class="status">${escapeHtml(statusLabels[details.wash.status])}</div></div></div><div class="date">Record date<br><strong>${escapeHtml(formatDate(details.wash.created_at))}</strong></div></div>
   <h2>Customer & vehicle</h2>
   <div class="grid">
+    <div class="item"><div class="label">Customer number</div><div class="value">${details.customer ? 'C-' + String(details.customer.customer_number).padStart(4, '0') : '—'}</div></div>
     <div class="item"><div class="label">Customer</div><div class="value">${escapeHtml(details.customer?.name ?? 'Walk-in')}</div></div>
     <div class="item"><div class="label">Phone</div><div class="value">${escapeHtml(details.customer?.phone ?? '—')}</div></div>
+    <div class="item"><div class="label">Vehicle number</div><div class="value">${details.vehicle ? 'V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : '—'}</div></div>
     <div class="item"><div class="label">Vehicle registration</div><div class="value">${escapeHtml(details.vehicle?.registration_number ?? '—')}</div></div>
     <div class="item"><div class="label">Vehicle</div><div class="value">${escapeHtml(details.vehicle?.make_model || details.vehicle?.vehicle_type || label(details.wash.vehicle_category))}</div></div>
   </div>
@@ -459,7 +467,7 @@ export default function WashDetailsScreen() {
   <h2>Payment history</h2>
   <table><thead><tr><th>Date</th><th>Method</th><th>Amount</th><th>State</th></tr></thead><tbody>${paymentRows}</tbody></table>
   ${details.wash.notes ? '<h2>Notes</h2><div class="notes">' + escapeHtml(details.wash.notes) + '</div>' : ''}
-  <footer>Generated by Washing Centre Manager · Wash ID: ${escapeHtml(details.wash.id)}</footer>
+  <footer>Generated by Washing Centre Manager · Wash No.: W-${String(details.wash.wash_number).padStart(4, '0')} · Record ID: ${escapeHtml(details.wash.id)}</footer>
 </body></html>`;
       try {
         const file = await Print.printToFileAsync({ html, width: 595, height: 842 });
@@ -480,9 +488,9 @@ export default function WashDetailsScreen() {
     }
     const cell = (value: string | number | null | undefined) => '"' + String(value ?? '').replaceAll('"', '""') + '"';
     const rows: (string | number | null)[][] = [
-      ['Record type','Field','Value'], ['Wash','Wash ID',details.wash.id],
-      ['Wash','Customer',details.customer?.name ?? 'Walk-in'], ['Wash','Phone',details.customer?.phone ?? ''],
-      ['Wash','Service',details.wash.service_name], ['Wash','Vehicle registration',details.vehicle?.registration_number ?? ''],
+      ['Record type','Field','Value'], ['Wash','Wash Number','W-' + String(details.wash.wash_number).padStart(4, '0')], ['Wash','Record ID',details.wash.id],
+      ['Wash','Customer Number',details.customer ? 'C-' + String(details.customer.customer_number).padStart(4, '0') : ''], ['Wash','Customer',details.customer?.name ?? 'Walk-in'], ['Wash','Phone',details.customer?.phone ?? ''],
+      ['Wash','Service',details.wash.service_name], ['Wash','Vehicle Number',details.vehicle ? 'V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : ''], ['Wash','Vehicle registration',details.vehicle?.registration_number ?? ''],
       ['Wash','Vehicle category',details.wash.vehicle_category], ['Wash','Date',formatDate(details.wash.created_at)],
       ['Wash','Status',statusLabels[details.wash.status]], ['Wash','Amount',washPrice],
       ['Wash','Paid',paidTotal], ['Wash','Balance',outstanding], ['Wash','Notes',details.wash.notes],
@@ -529,7 +537,7 @@ export default function WashDetailsScreen() {
           </Pressable>
           <View style={{ flex: 1 }}>
             <Text style={[styles.headerTitle, { color: colors.text }]}>Wash details</Text>
-            {details ? <Text style={[styles.headerSubtitle, { color: colors.mutedText }]}>{formatDate(details.wash.created_at)}</Text> : null}
+            {details ? <Text style={[styles.headerSubtitle, { color: colors.primary, fontWeight: '800' }]}>{'W-' + String(details.wash.wash_number).padStart(4, '0') + ' · ' + formatDate(details.wash.created_at)}</Text> : null}
           </View>
           {details ? <View style={styles.headerActions}>
             <Pressable accessibilityRole="button" accessibilityLabel="Share wash receipt" onPress={shareReceipt}
@@ -562,7 +570,7 @@ export default function WashDetailsScreen() {
                   <Text style={styles.vehicleEmoji}>{getIconEmoji(categoryIcons[details.wash.vehicle_category ?? ''] ?? defaultVehicleIcon(details.wash.vehicle_category ?? ''))}</Text>
                 </View>
                 <View style={{ flex: 1, gap: 3 }}>
-                  <Text style={[styles.serviceName, { color: colors.text }]}>{details.wash.service_name}</Text>
+                  <View style={{ gap: 3, flex: 1 }}><Text style={{ color: colors.primary, fontSize: 12, fontWeight: '900' }}>{'W-' + String(details.wash.wash_number).padStart(4, '0')}</Text><Text style={[styles.serviceName, { color: colors.text }]}>{details.wash.service_name}</Text></View>
                   <Text style={[styles.muted, { color: colors.mutedText }]}>{label(details.wash.vehicle_category)}</Text>
                 </View>
                 <View style={[styles.statusPill, { backgroundColor: details.wash.status === 'completed' ? colors.primary : colors.background, borderColor: colors.border }]}>
@@ -630,10 +638,11 @@ export default function WashDetailsScreen() {
                   <Text style={{ color: colors.text, fontSize: 11, fontWeight: '800' }}>{outstanding <= 0 ? 'Paid in full' : paidTotal > 0 ? 'Partially paid' : 'Unpaid'}</Text>
                 </View>
               </View>
+              {paidTotal > washPrice ? <Text style={[styles.muted, { color: colors.primary }]}>Overpaid by {money(paidTotal - washPrice)}. The extra amount is recorded in this wash's payment history.</Text> : null}
               <View style={[styles.progressTrack, { backgroundColor: colors.background }]}>
                 <View style={[styles.progressFill, { backgroundColor: colors.primary, width: `${paidPercent}%` }]} />
               </View>
-              {canManage && outstanding > 0 && details.wash.status !== 'cancelled' ? (
+              {canManage && details.wash.status !== 'cancelled' ? (
                 <Pressable
                   onPress={() => {
                     setPaymentAmount(outstanding.toFixed(2));
@@ -688,10 +697,25 @@ export default function WashDetailsScreen() {
             <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <Text style={[styles.sectionTitle, { color: colors.text }]}>Vehicle & customer</Text>
               <InfoLine label="Vehicle category" value={label(details.wash.vehicle_category)} colors={colors} />
+              <InfoLine label="Vehicle number" value={details.vehicle ? "V-" + String(details.vehicle.vehicle_number).padStart(4, "0") : "Not linked"} colors={colors} />
               <InfoLine label="Registration" value={details.vehicle?.registration_number || 'Not registered'} colors={colors} />
               <InfoLine label="Vehicle" value={details.vehicle?.make_model || details.vehicle?.vehicle_type || 'Not added'} colors={colors} />
-              <InfoLine label="Customer" value={details.customer?.name || 'Walk-in / not linked'} colors={colors} />
-              {details.customer?.phone ? <InfoLine label="Phone" value={details.customer.phone} colors={colors} /> : null}
+              <View style={styles.infoLine}>
+                <Text style={[styles.muted, { color: colors.mutedText }]}>Customer</Text>
+                {details.customer?.id ? (
+                  <Pressable onPress={() => router.push({ pathname: '/customer/[id]', params: { id: details.customer!.id } })}>
+                    <Text style={[styles.infoValue, { color: colors.primary, textDecorationLine: 'underline' }]}>{'C-' + String(details.customer.customer_number).padStart(4, '0') + ' · ' + details.customer.name}</Text>
+                  </Pressable>
+                ) : <Text style={[styles.infoValue, { color: colors.text }]}>Walk-in / not linked</Text>}
+              </View>
+              {details.customer?.phone ? (
+                <View style={styles.infoLine}>
+                  <Text style={[styles.muted, { color: colors.mutedText }]}>Phone</Text>
+                  <Pressable onPress={() => void Linking.openURL('tel:' + details.customer!.phone).catch(() => Alert.alert('Unable to place call', 'This device could not open the phone app.'))}>
+                    <Text style={[styles.infoValue, { color: colors.primary, textDecorationLine: 'underline' }]}>{details.customer.phone} · Call</Text>
+                  </Pressable>
+                </View>
+              ) : null}
             </View>
 
             <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -704,26 +728,33 @@ export default function WashDetailsScreen() {
               </View>
               {editingWash ? <View style={[styles.editWashForm, { borderColor: colors.border, backgroundColor: colors.background }]}>
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>Customer (optional)</Text>
+                <TextInput value={editCustomerSearch} onChangeText={setEditCustomerSearch} placeholder="Search customer no., name or phone" placeholderTextColor={colors.mutedText}
+                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
                 <View style={styles.editChoiceRow}>
                   <Pressable onPress={() => { setEditCustomerId(null); setEditVehicleId(null); }} style={[styles.editChoice, { backgroundColor: editCustomerId === null ? colors.primary : colors.surface, borderColor: colors.border }]}>
                     <Text style={{ color: editCustomerId === null ? colors.onPrimary : colors.text, fontWeight: '700' }}>Walk-in</Text>
                   </Pressable>
-                  {(editCustomersQuery.data ?? []).map(customer => <Pressable key={customer.id} onPress={() => setEditCustomerId(customer.id)}
+                  {(editCustomersQuery.data ?? []).filter(customer => !editCustomerSearch.trim() || ('C-' + String(customer.customer_number).padStart(4, '0')).toLowerCase().includes(editCustomerSearch.trim().toLowerCase()) || customer.name.toLowerCase().includes(editCustomerSearch.trim().toLowerCase()) || (customer.phone ?? '').includes(editCustomerSearch.trim())).slice(0, 8).map(customer => <Pressable key={customer.id} onPress={() => { setEditCustomerId(customer.id); setEditCustomerSearch(''); }}
                     style={[styles.editChoice, { backgroundColor: editCustomerId === customer.id ? colors.primary : colors.surface, borderColor: colors.border }]}>
-                    <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{customer.name}</Text>
+                    <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'C-' + String(customer.customer_number).padStart(4, '0')}</Text>
+                     <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{customer.name}</Text>
                     {customer.phone ? <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{customer.phone}</Text> : null}
                   </Pressable>)}
                 </View>
 
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>Saved vehicle (optional)</Text>
+                <TextInput value={editVehicleSearch} onChangeText={setEditVehicleSearch} placeholder="Search vehicle no., registration or model" placeholderTextColor={colors.mutedText}
+                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
                 <View style={styles.editChoiceRow}>
                   <Pressable onPress={() => { setEditVehicleId(null); setEditRegistration(''); }} style={[styles.editChoice, { backgroundColor: editVehicleId === null ? colors.primary : colors.surface, borderColor: colors.border }]}>
                     <Text style={{ color: editVehicleId === null ? colors.onPrimary : colors.text, fontWeight: '700' }}>New / walk-in vehicle</Text>
                   </Pressable>
-                  {(editVehiclesQuery.data ?? []).filter(vehicle => !vehicle.vehicle_category || vehicle.vehicle_category === editCategory).map(vehicle => <Pressable key={vehicle.id}
-                    onPress={() => { setEditVehicleId(vehicle.id); setEditRegistration(''); if (vehicle.vehicle_category) setEditCategory(vehicle.vehicle_category); if (vehicle.customer_id) setEditCustomerId(vehicle.customer_id); }}
+                  {(editVehiclesQuery.data ?? []).filter(vehicle => (!vehicle.vehicle_category || vehicle.vehicle_category === editCategory) &&
+                    (!editVehicleSearch.trim() || ('V-' + String(vehicle.vehicle_number).padStart(4, '0')).toLowerCase().includes(editVehicleSearch.trim().toLowerCase()) || (vehicle.registration_number ?? '').toLowerCase().includes(editVehicleSearch.trim().toLowerCase()) || (vehicle.make_model ?? '').toLowerCase().includes(editVehicleSearch.trim().toLowerCase()))).slice(0, 8).map(vehicle => <Pressable key={vehicle.id}
+                    onPress={() => { setEditVehicleId(vehicle.id); setEditRegistration(''); setEditVehicleSearch(''); if (vehicle.vehicle_category) setEditCategory(vehicle.vehicle_category); if (vehicle.customer_id) setEditCustomerId(vehicle.customer_id); }}
                     style={[styles.editChoice, { backgroundColor: editVehicleId === vehicle.id ? colors.primary : colors.surface, borderColor: colors.border }]}>
-                    <Text style={{ color: editVehicleId === vehicle.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{vehicle.registration_number || vehicle.make_model || 'Saved vehicle'}</Text>
+                    <Text style={{ color: editVehicleId === vehicle.id ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'V-' + String(vehicle.vehicle_number).padStart(4, '0')}</Text>
+                     <Text style={{ color: editVehicleId === vehicle.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{vehicle.registration_number || vehicle.make_model || 'Saved vehicle'}</Text>
                     {vehicle.make_model && vehicle.registration_number ? <Text style={{ color: editVehicleId === vehicle.id ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{vehicle.make_model}</Text> : null}
                   </Pressable>)}
                 </View>
@@ -812,6 +843,7 @@ export default function WashDetailsScreen() {
                   <Text style={{ color: colors.text, fontWeight: '800' }}>Cancel</Text>
                 </Pressable>
               </View> : null}
+              <InfoLine label="Wash number" value={"W-" + String(details.wash.wash_number).padStart(4, "0")} colors={colors} />
               <InfoLine label="Recorded" value={formatDate(details.wash.created_at)} colors={colors} />
               {details.wash.completed_at ? <InfoLine label="Completed" value={formatDate(details.wash.completed_at)} colors={colors} /> : null}
               <InfoLine label="Service" value={details.wash.service_name} colors={colors} />
