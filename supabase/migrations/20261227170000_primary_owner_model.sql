@@ -15,6 +15,23 @@ create unique index workspace_members_one_primary_owner_per_workspace
   on public.workspace_members (workspace_id)
   where is_primary_owner;
 
+do $
+begin
+  if exists (
+    select 1
+      from public.workspaces w
+     where not exists (
+       select 1 from public.workspace_members wm
+        where wm.workspace_id = w.id
+          and wm.role = 'owner'
+          and wm.is_primary_owner
+     )
+  ) then
+    raise exception 'Cannot enable primary-owner model: a workspace has no existing owner';
+  end if;
+end;
+$;
+
 alter table public.workspace_members
   add constraint workspace_members_primary_owner_role_check
   check (not is_primary_owner or role = 'owner');
