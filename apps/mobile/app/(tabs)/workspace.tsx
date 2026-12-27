@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
@@ -15,6 +16,7 @@ export default function WorkspaceScreen() {
   const { colors } = useAppTheme();
 
   return (
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
     <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={styles.container} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={colors.primary} colors={[colors.primary]}
             progressBackgroundColor={colors.surface} />}>
       <Text style={[styles.title, { color: colors.text }]}>Your workspaces</Text>
@@ -52,6 +54,7 @@ export default function WorkspaceScreen() {
         );
       })}
     </ScrollView>
+    </SafeAreaView>
   );
 }
 
