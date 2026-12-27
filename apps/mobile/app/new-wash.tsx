@@ -161,7 +161,7 @@ export default function NewWashScreen() {
       }
 
       let paymentError: string | null = null;
-      if (paymentReceived && status !== 'cancelled' && Number(selectedService.price) > 0) {
+      if (paymentReceived && status !== 'cancelled' && finalAmount > 0) {
         const { error: insertPaymentError } = await supabase.from('payments').insert({
           workspace_id: workspaceId,
           wash_record_id: washRecordId,
