@@ -15,6 +15,7 @@ import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { AppState, ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 
 import { AppThemeProvider, useAppTheme } from '@/theme';
@@ -205,6 +206,7 @@ function RootLayoutNav() {
 
   return (
     <RouterThemeProvider value={routerTheme}>
+      <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} backgroundColor={colors.background} />
       <Stack
         screenOptions={{
           headerShown: false,
