@@ -29,6 +29,7 @@ export default function CustomersScreen() {
   const canManage = activeMembership?.role !== 'viewer';
 
   const [search, setSearch] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [contactPickerVisible, setContactPickerVisible] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
@@ -46,14 +47,14 @@ export default function CustomersScreen() {
   const [dialogBusy, setDialogBusy] = useState(false);
 
   const query = useQuery({
-    queryKey: ['customers', workspaceId],
+    queryKey: ['customers', workspaceId, showArchived],
     enabled: Boolean(workspaceId),
     queryFn: async () => {
       const { data, error } = await supabase
         .from('customers')
         .select('id, customer_number, name, phone, notes, created_at')
         .eq('workspace_id', workspaceId!)
-        .is('archived_at', null)
+        .filter('archived_at', showArchived ? 'not.is' : 'is', null)
         .order('name')
         .limit(200);
       if (error) throw error;
@@ -165,6 +166,33 @@ export default function CustomersScreen() {
     });
   }
 
+
+  function confirmRestore(customer: Customer) {
+    setDialog({
+      title: 'Restore customer?',
+      message: `${customer.name} will be moved back to the active customer list.`,
+      confirmLabel: 'Restore customer',
+      onConfirm: async () => {
+        if (!workspaceId) return;
+        const { error } = await supabase
+          .from('customers')
+          .update({ archived_at: null })
+          .eq('id', customer.id)
+          .eq('workspace_id', workspaceId);
+        if (error) {
+          setDialog({ title: 'Could not restore customer', message: error.message });
+          return;
+        }
+        setDialog(null);
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['customers', workspaceId] }),
+          queryClient.invalidateQueries({ queryKey: ['home-dashboard', workspaceId] }),
+          queryClient.invalidateQueries({ queryKey: ['wash-detail', workspaceId] }),
+        ]);
+      },
+    });
+  }
+
   async function runDialogAction() {
     if (!dialog?.onConfirm) {
       setDialog(null);
@@ -216,9 +244,18 @@ export default function CustomersScreen() {
           {search ? <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearch('')}><Text style={{ color: colors.mutedText, fontSize: 20 }}>×</Text></Pressable> : null}
         </View>
 
+        <View style={[styles.listToggle, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: !showArchived }} onPress={() => setShowArchived(false)} style={[styles.listToggleButton, !showArchived && { backgroundColor: colors.primary }]}>
+            <Text style={{ color: !showArchived ? colors.onPrimary : colors.mutedText, fontSize: 12, fontWeight: '800' }}>Active</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: showArchived }} onPress={() => setShowArchived(true)} style={[styles.listToggleButton, showArchived && { backgroundColor: colors.primary }]}>
+            <Text style={{ color: showArchived ? colors.onPrimary : colors.mutedText, fontSize: 12, fontWeight: '800' }}>Archived</Text>
+          </Pressable>
+        </View>
+
         {query.data ? (
           <Text style={[styles.count, { color: colors.mutedText }]}>
-            {query.data.length} {query.data.length === 1 ? 'customer' : 'customers'}
+            {query.data.length} {query.data.length === 1 ? 'customer' : 'customers'} {showArchived ? 'archived' : 'active'}
           </Text>
         ) : null}
 
@@ -234,11 +271,11 @@ export default function CustomersScreen() {
         {!query.isPending && !query.error && !customers.length ? (
           <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <View style={[styles.emptyIcon, { backgroundColor: colors.background }]}><SymbolView name={{ ios: 'person.fill', android: 'person', web: 'person' }} size={25} tintColor={colors.primary} /></View>
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>{search.trim() ? 'No matching customers' : 'No customers yet'}</Text>
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>{search.trim() ? 'No matching customers' : showArchived ? 'No archived customers' : 'No customers yet'}</Text>
             <Text style={[styles.subtitle, { color: colors.mutedText }]}>
-              {search.trim() ? 'Try another name or phone number.' : 'Save a customer’s name and phone number so you can find their details on a future visit.'}
+              {search.trim() ? 'Try another name or phone number.' : showArchived ? 'Customers you archive will appear here. You can restore them whenever needed.' : 'Save a customer’s name and phone number so you can find their details on a future visit.'}
             </Text>
-            {canManage && !search.trim() ? <Pressable onPress={openNew} style={[styles.emptyAction, { backgroundColor: colors.primary }]}><Text style={[styles.addButtonText, { color: colors.onPrimary }]}>＋ Add first customer</Text></Pressable> : null}
+            {canManage && !search.trim() && !showArchived ? <Pressable onPress={openNew} style={[styles.emptyAction, { backgroundColor: colors.primary }]}><Text style={[styles.addButtonText, { color: colors.onPrimary }]}>＋ Add first customer</Text></Pressable> : null}
           </View>
         ) : null}
 
@@ -261,9 +298,15 @@ export default function CustomersScreen() {
                 <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${customer.name}`} hitSlop={7} onPress={() => openEdit(customer)}>
                   <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>Edit</Text>
                 </Pressable>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Archive ${customer.name}`} hitSlop={7} onPress={() => confirmArchive(customer)}>
-                  <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '800' }}>Archive</Text>
-                </Pressable>
+                {showArchived ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Restore ${customer.name}`} hitSlop={7} onPress={() => confirmRestore(customer)}>
+                    <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>Restore</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Archive ${customer.name}`} hitSlop={7} onPress={() => confirmArchive(customer)}>
+                    <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '800' }}>Archive</Text>
+                  </Pressable>
+                )}
               </View>
             ) : null}
           </View>
@@ -386,6 +429,8 @@ const styles = StyleSheet.create({
   addButtonText: { fontSize: 13, fontWeight: '800' },
   searchBox: { minHeight: 48, borderWidth: 1, borderRadius: 12, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 9 },
   searchInput: { flex: 1, minHeight: 46, fontSize: 14 },
+  listToggle: { flexDirection: 'row', borderWidth: 1, borderRadius: 11, padding: 3, gap: 3 },
+  listToggleButton: { flex: 1, minHeight: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   count: { fontSize: 12, fontWeight: '700', marginTop: 1 },
   customerCard: { borderWidth: 1, borderRadius: 11, padding: 9, flexDirection: 'row', alignItems: 'center', gap: 11 },
   avatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
