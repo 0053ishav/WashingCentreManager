@@ -612,8 +612,21 @@ export default function WashDetailsScreen() {
   const shareReceipt = () => { if (details) void Share.share({ title: 'Wash receipt', message: receiptText() }); };
   const saveExportFile = async (filename: string, content: string, mimeType: string, isBase64 = false) => {
     if (Platform.OS === 'android') {
-      await DirectDownloads.saveToDownloads(filename, mimeType, content, isBase64);
-      setAppAlert({ title: 'Download complete', message: filename + ' saved to Downloads.', variant: 'success' });
+      const notificationPermission = await DirectDownloads.requestNotificationPermission();
+      await DirectDownloads.saveToDownloads(
+        filename,
+        mimeType,
+        content,
+        isBase64,
+        notificationPermission.granted === true,
+      );
+      setAppAlert({
+        title: 'Download complete',
+        message: filename + ' saved to Downloads.' + (notificationPermission.granted === true
+          ? ''
+          : ' Enable notifications for Washing Centre Manager in Android settings to see download alerts.'),
+        variant: 'success',
+      });
       return true;
     }
     if (!FileSystem.documentDirectory) throw new Error('A local documents folder is unavailable on this device.');
