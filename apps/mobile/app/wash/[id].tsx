@@ -165,6 +165,8 @@ export default function WashDetailsScreen() {
   const [vehicleRegistration, setVehicleRegistration] = useState('');
   const [vehicleModel, setVehicleModel] = useState('');
   const [vehicleCategory, setVehicleCategory] = useState('car');
+  const [newVehicleCategory, setNewVehicleCategory] = useState('');
+  const [addingVehicleCategory, setAddingVehicleCategory] = useState(false);
   const [vehicleError, setVehicleError] = useState<string | null>(null);
   const [editingCustomer, setEditingCustomer] = useState(false);
   const [customerName, setCustomerName] = useState('');
@@ -399,8 +401,41 @@ export default function WashDetailsScreen() {
     setVehicleRegistration(details.vehicle?.registration_number ?? '');
     setVehicleModel(details.vehicle?.make_model ?? '');
     setVehicleCategory(details.vehicle?.vehicle_category ?? details.wash.vehicle_category ?? 'car');
+    setNewVehicleCategory('');
     setVehicleError(null);
     setEditingVehicle(true);
+  };
+
+  const addVehicleCategory = async () => {
+    if (!workspaceId) return;
+    const categoryKey = newVehicleCategory.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    if (!categoryKey) {
+      setVehicleError('Enter a category name.');
+      return;
+    }
+    if (['car', 'bike', 'other', ...Object.keys(categoryIcons)].includes(categoryKey)) {
+      setVehicleCategory(categoryKey);
+      setNewVehicleCategory('');
+      setVehicleError(null);
+      return;
+    }
+    setAddingVehicleCategory(true);
+    setVehicleError(null);
+    try {
+      const { error } = await supabase.from('workspace_vehicle_categories').insert({
+        workspace_id: workspaceId,
+        category_key: categoryKey,
+        icon_key: defaultVehicleIcon(categoryKey),
+      });
+      if (error) throw error;
+      await categoryIconsQuery.refetch();
+      setVehicleCategory(categoryKey);
+      setNewVehicleCategory('');
+    } catch (error) {
+      setVehicleError(error instanceof Error ? error.message : 'Could not add vehicle category.');
+    } finally {
+      setAddingVehicleCategory(false);
+    }
   };
 
   const saveVehicleMutation = useMutation({
@@ -1040,6 +1075,15 @@ export default function WashDetailsScreen() {
                 style={[styles.editChoice, { backgroundColor: vehicleCategory === category ? colors.primary : colors.background, borderColor: colors.border }]}>
                 <Text style={{ color: vehicleCategory === category ? colors.onPrimary : colors.text, fontWeight: '700' }}>{label(category)}</Text>
               </Pressable>)}
+            </View>
+            <Text style={[styles.fieldLabel, { color: colors.text }]}>Add new category</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <TextInput value={newVehicleCategory} onChangeText={setNewVehicleCategory} placeholder="e.g. SUV, tractor, van" placeholderTextColor={colors.mutedText}
+                autoCapitalize="words" style={[styles.input, { flex: 1, color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+              <Pressable disabled={addingVehicleCategory || !newVehicleCategory.trim()} onPress={() => void addVehicleCategory()}
+                style={[styles.iconButton, { minWidth: 74, height: 42, paddingHorizontal: 12, backgroundColor: colors.primary, borderColor: colors.primary, opacity: addingVehicleCategory || !newVehicleCategory.trim() ? 0.5 : 1 }]}>
+                {addingVehicleCategory ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Add</Text>}
+              </Pressable>
             </View>
             {vehicleError ? <Text style={{ color: colors.danger, fontSize: 12 }}>{vehicleError}</Text> : null}
             <Pressable disabled={saveVehicleMutation.isPending} onPress={() => saveVehicleMutation.mutate()} style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: saveVehicleMutation.isPending ? 0.6 : 1 }]}>
