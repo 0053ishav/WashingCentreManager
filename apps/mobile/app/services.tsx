@@ -527,7 +527,7 @@ export default function ServicesScreen() {
         ) : null}
       </ScrollView>
       </KeyboardAvoidingView>
-      <Modal visible={Boolean(iconPickerTarget)} transparent animationType="slide" onRequestClose={() => setIconPickerTarget(null)}>
+      <Modal visible={Boolean(iconPickerTarget)} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setIconPickerTarget(null)}>
         <View style={styles.iconModalBackdrop}>
           <Pressable accessibilityLabel="Close icon picker" accessible={false} onPress={() => setIconPickerTarget(null)} style={StyleSheet.absoluteFill} />
           <View style={[styles.iconModal, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -565,8 +565,8 @@ const styles = StyleSheet.create({
   input: { minHeight: 46, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 15 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: { minWidth: 82, paddingHorizontal: 12, borderWidth: 1, borderRadius: 9, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
-  iconModalBackdrop: { flex: 1, backgroundColor: '#00000066', justifyContent: 'flex-end' },
-  iconModal: { maxHeight: '78%', borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: 16, gap: 14 },
+  iconModalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.58)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  iconModal: { width: '100%', maxWidth: 420, maxHeight: '82%', borderRadius: 13, borderWidth: 1, padding: 18, gap: 14 },
   modalTitle: { fontSize: 18, fontWeight: '800' },
   submit: { minHeight: 48, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   sectionHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
