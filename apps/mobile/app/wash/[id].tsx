@@ -708,9 +708,9 @@ export default function WashDetailsScreen() {
     }
     if (format === 'txt') {
       const history = payments.length
-        ? payments.map(p => [formatDate(p.created_at), methodLabels[p.payment_method], money(Number(p.amount)), p.reversed_at ? 'Reversed: ' + (p.reversal_reason || '') : 'Recorded'].join(' · ')).join('\\n')
+        ? payments.map(p => [formatDate(p.created_at), methodLabels[p.payment_method], money(Number(p.amount)), p.reversed_at ? 'Reversed: ' + (p.reversal_reason || '') : 'Recorded'].join(' · ')).join('\n')
         : 'No payments recorded.';
-      await saveExportFile(filename, receiptText() + '\\n\\nPAYMENT HISTORY\\n' + history, 'text/plain');
+      await saveExportFile(filename, receiptText() + '\n\nPAYMENT HISTORY\n' + history, 'text/plain');
       return;
     }
     const cell = (value: string | number | null | undefined) => '"' + String(value ?? '').replaceAll('"', '""') + '"';
@@ -723,7 +723,7 @@ export default function WashDetailsScreen() {
       ['Wash','Paid',paidTotal], ['Wash','Balance',outstanding], ['Wash','Notes',details.wash.notes],
       ...payments.map(p => ['Payment',formatDate(p.created_at) + ' · ' + methodLabels[p.payment_method] + (p.reversed_at ? ' · Reversed' : ''),Number(p.amount)] as (string | number | null)[]),
     ];
-    await saveExportFile(filename, rows.map(row => row.map(cell).join(',')).join('\\n'), 'text/csv');
+    await saveExportFile(filename, rows.map(row => row.map(cell).join(',')).join('\n'), 'text/csv');
     } catch (error) {
       Alert.alert('Could not download file', error instanceof Error ? error.message : 'Please try again.');
     }
