@@ -360,7 +360,8 @@ export default function VehiclesScreen() {
                   <Pressable key={value} onPress={() => setCategory(value)} accessibilityRole="radio" accessibilityState={{ checked: category === value }} style={[styles.choice, { backgroundColor: category === value ? colors.primary : colors.background, borderColor: category === value ? colors.primary : colors.border }]}>
                     <Text style={{ color: category === value ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '700' }}>{value.split('_').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ')}</Text>
                   </Pressable>
-                  {activeMembership?.role === 'owner' ? (
+                ))}
+                {activeMembership?.role === 'owner' ? (
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="Add vehicle category"
