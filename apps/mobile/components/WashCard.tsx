@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
 import { useAppTheme } from '@/theme';
 
 export type WashCardRecord = {
