@@ -63,7 +63,9 @@ export default function WashesScreen() {
     const matchesStatus = statusFilter === 'all' || w.status === statusFilter;
     const q = search.trim().toLowerCase();
     const age = Date.now() - new Date(w.created_at).getTime();
-    const matchesDate = dateFilter === 'all' || (dateFilter === '7d' && age <= 7 * 86400000) || (dateFilter === '30d' && age <= 30 * 86400000);
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const matchesDate = dateFilter === 'all' || (dateFilter === 'today' && new Date(w.created_at).getTime() >= todayStart.getTime()) || (dateFilter === '7d' && age <= 7 * 86400000) || (dateFilter === '30d' && age <= 30 * 86400000);
     return matchesStatus && matchesDate && (!q || ('W-' + String(w.wash_number).padStart(4, '0')).toLowerCase().includes(q) || (w.vehicle_number ? ('V-' + String(w.vehicle_number).padStart(4, '0')).toLowerCase().includes(q) : false) || (w.customer_number ? ('C-' + String(w.customer_number).padStart(4, '0')).toLowerCase().includes(q) : false) || w.service_name.toLowerCase().includes(q) || (w.vehicle_category ?? '').toLowerCase().includes(q) || w.status.toLowerCase().includes(q) || (w.registration_number ?? '').toLowerCase().includes(q) || (w.make_model ?? '').toLowerCase().includes(q) || (w.customer_name ?? '').toLowerCase().includes(q));
   });
   const completeMutation = useMutation({
@@ -107,7 +109,7 @@ export default function WashesScreen() {
       <Pressable key={f.value} onPress={()=>setStatusFilter(f.value)} style={[styles.filter,{backgroundColor:statusFilter===f.value?colors.primary:colors.surface,borderColor:colors.border}]}>
         <Text style={{color:statusFilter===f.value?colors.onPrimary:colors.text,fontSize:11,fontWeight:'700'}}>{f.label}</Text>
       </Pressable>)}</View>
-    <View style={styles.filters}>{[{value:'all',label:'All time'},{value:'7d',label:'7 days'},{value:'30d',label:'30 days'}].map(f=>
+    <View style={styles.filters}>{[{value:'all',label:'All time'},{value:'today',label:'Today'},{value:'7d',label:'7 days'},{value:'30d',label:'30 days'}].map(f=>
       <Pressable key={f.value} onPress={()=>setDateFilter(f.value)} style={[styles.filter,{backgroundColor:dateFilter===f.value?colors.primary:colors.surface,borderColor:colors.border}]}>
         <Text style={{color:dateFilter===f.value?colors.onPrimary:colors.text,fontSize:11,fontWeight:'700'}}>{f.label}</Text>
       </Pressable>)}</View>
