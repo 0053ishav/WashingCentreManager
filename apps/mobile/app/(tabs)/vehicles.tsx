@@ -185,7 +185,7 @@ export default function VehiclesScreen() {
       </View> : null}
 
       <Text style={[styles.section, { color: colors.text }]}>{visible.length} {visible.length === 1 ? 'vehicle' : 'vehicles'}</Text>
-      {vehiclesQuery.isPending ? <ActivityIndicator color={colors.primary} /> : null}
+      {vehiclesQuery.isPending ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /></View> : null}
       {vehiclesQuery.error ? <Text style={{ color: colors.danger }}>Couldn't load vehicles. Pull to refresh.</Text> : null}
       {visible.map(v => <View key={v.id} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <Pressable onPress={() => startEdit(v)} style={{ flex: 1, gap: 4 }}>
@@ -215,6 +215,7 @@ export default function VehiclesScreen() {
 }
 const styles = StyleSheet.create({
   container: { flexGrow: 1, padding: 16, gap: 12, paddingBottom: 36 },
+  loading: { width: '100%', alignItems: 'center', justifyContent: 'center', paddingVertical: 24 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { fontSize: 24, fontWeight: '800' }, sub: { fontSize: 11, lineHeight: 17 },
   add: { paddingHorizontal: 13, paddingVertical: 10, borderRadius: 10 },
