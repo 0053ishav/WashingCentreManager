@@ -27,6 +27,7 @@ import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
 import { defaultVehicleIcon, getIconEmoji } from '@/constants/icons';
+import { normalizeVehicleCategoryKey, useWorkspaceVehicleCategories } from '@/providers/workspace-vehicle-categories';
 
 type WashStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
 type PaymentMethod = 'cash' | 'upi' | 'card' | 'other';
@@ -131,16 +132,9 @@ export default function WashDetailsScreen() {
   const { colors } = useAppTheme();
   const workspaceId = activeMembership?.workspace_id;
   const canManage = activeMembership?.role !== 'viewer';
-  const categoryIconsQuery = useQuery({
-    queryKey: ['workspace-vehicle-category-icons', workspaceId],
-    enabled: Boolean(workspaceId),
-    queryFn: async () => {
-      const { data, error } = await supabase.from('workspace_vehicle_categories').select('category_key, icon_key').eq('workspace_id', workspaceId!);
-      if (error) throw error;
-      return Object.fromEntries((data ?? []).map((item) => [item.category_key, item.icon_key])) as Record<string, string>;
-    },
-  });
-  const categoryIcons = categoryIconsQuery.data ?? {};
+  const workspaceVehicleCategoriesQuery = useWorkspaceVehicleCategories(supabase, workspaceId);
+  const categoryIcons = workspaceVehicleCategoriesQuery.data?.icons ?? {};
+  const vehicleCategories = workspaceVehicleCategoriesQuery.data?.values ?? [];
 
   const [paymentExpanded, setPaymentExpanded] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState('');
@@ -1065,15 +1059,16 @@ export default function WashDetailsScreen() {
 
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>1. Vehicle category</Text>
                 <View style={styles.editChoiceRow}>
-                  {[...new Set((editServicesQuery.data ?? []).flatMap(service => service.vehicle_categories ?? []))].map(category => <Pressable key={category} onPress={() => { setEditCategory(category); setEditVehicleId(null); setEditServiceId(null); setEditServiceName(''); setEditPrice(''); }}
-                    style={[styles.editChoice, { backgroundColor: editCategory === category ? colors.primary : colors.surface, borderColor: colors.border }]}>
+                  {vehicleCategories.map(category => <Pressable key={category} onPress={() => { setEditCategory(category); setEditVehicleId(null); setEditServiceId(null); setEditServiceName(''); setEditPrice(''); }}
+                    style={[styles.editChoice, { flexDirection: 'row', gap: 6, backgroundColor: editCategory === category ? colors.primary : colors.surface, borderColor: colors.border }]}>
+                    <Text>{getIconEmoji(categoryIcons[category], defaultVehicleIcon(category))}</Text>
                     <Text style={{ color: editCategory === category ? colors.onPrimary : colors.text, fontWeight: '700' }}>{label(category)}</Text>
                   </Pressable>)}
                 </View>
 
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>2. Select service</Text>
                 {editServicesQuery.isPending ? <ActivityIndicator color={colors.primary} /> : null}
-                {(editServicesQuery.data ?? []).filter(service => service.vehicle_categories?.includes(editCategory)).map(service => {
+                {(editServicesQuery.data ?? []).filter(service => (service.vehicle_categories ?? []).some(category => normalizeVehicleCategoryKey(category) === editCategory)).map(service => {
                   const selected = editServiceId === service.id;
                   return (
                     <Pressable key={service.id}
@@ -1086,7 +1081,7 @@ export default function WashDetailsScreen() {
                       </View>
                       <View style={{ flex: 1, gap: 3 }}>
                         <Text style={{ color: colors.text, fontWeight: '800' }}>{service.name}</Text>
-                        {service.vehicle_categories?.includes('car') ? (
+                        {(service.vehicle_categories ?? []).some(category => normalizeVehicleCategoryKey(category) === 'car') ? (
                           <Text style={{ color: colors.mutedText, fontSize: 11 }}>
                             Sizes: {service.car_sizes?.length ? service.car_sizes.map(label).join(', ') : 'All sizes'} · Colours: {service.car_colors?.length ? service.car_colors.map(label).join(', ') : 'All colours'}
                           </Text>
