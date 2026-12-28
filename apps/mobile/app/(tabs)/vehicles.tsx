@@ -40,6 +40,11 @@ export default function VehiclesScreen() {
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryIcon, setNewCategoryIcon] = useState('car-front');
   const [showAddCategoryForm, setShowAddCategoryForm] = useState(false);
+  const [categoryManagerVisible, setCategoryManagerVisible] = useState(false);
+  const [editingCategoryKey, setEditingCategoryKey] = useState<string | null>(null);
+  const [categoryEditorName, setCategoryEditorName] = useState('');
+  const [categoryEditorIcon, setCategoryEditorIcon] = useState('car-front');
+  const [categoryBusy, setCategoryBusy] = useState(false);
   const [addingCategory, setAddingCategory] = useState(false);
   const [model, setModel] = useState('');
   const [customerId, setCustomerId] = useState<string | null>(null);
@@ -82,15 +87,17 @@ export default function VehiclesScreen() {
       // "car", and " CAR " appear as one selectable category.
       const unique = new Map<string, string>();
       const icons: Record<string, string> = {};
+      const records: { category_key: string; icon_key: string | null }[] = [];
       for (const value of data ?? []) {
         const key = value.category_key.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
         if (key && !unique.has(key)) unique.set(key, key);
         if (key && value.icon_key) icons[key] = value.icon_key;
+        if (key) records.push({ category_key: key, icon_key: value.icon_key ?? null });
       }
       for (const value of ['car', 'bike', 'other']) {
         if (!unique.has(value)) unique.set(value, value);
       }
-      return { values: [...unique.values()], icons };
+      return { values: [...unique.values()], icons, records };
     },
   });
   const historyQuery = useQuery({
@@ -168,6 +175,95 @@ export default function VehiclesScreen() {
       setAddingCategory(false);
     }
   };
+
+  const isBuiltInCategory = (key: string) => ['car', 'bike', 'other'].includes(key);
+
+  function openCategoryEditor(key: string) {
+    setEditingCategoryKey(key);
+    setCategoryEditorName(key.split('_').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' '));
+    setCategoryEditorIcon(categoriesQuery.data?.icons[key] ?? defaultVehicleIcon(key));
+  }
+
+  async function saveCategoryChanges() {
+    if (!workspaceId || !editingCategoryKey) return;
+    const oldKey = editingCategoryKey;
+    const newKey = categoryEditorName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    if (!newKey) { setDialog({ title: 'Enter a category name', message: 'Category name cannot be empty.' }); return; }
+    if (newKey !== oldKey && (categoriesQuery.data?.values ?? []).includes(newKey)) { setDialog({ title: 'Category already exists', message: 'Choose a different category name.' }); return; }
+    setCategoryBusy(true);
+    try {
+      if (newKey !== oldKey && !isBuiltInCategory(oldKey)) {
+        const [{ data: vehicles, error: vehiclesError }, { data: services, error: servicesError }] = await Promise.all([
+          supabase.from('vehicles').select('id, vehicle_category').eq('workspace_id', workspaceId),
+          supabase.from('wash_services').select('id, vehicle_category, vehicle_categories').eq('workspace_id', workspaceId),
+        ]);
+        if (vehiclesError) throw vehiclesError;
+        if (servicesError) throw servicesError;
+        for (const vehicle of vehicles ?? []) {
+          if (normalizeCategoryKey(vehicle.vehicle_category ?? '') === oldKey) {
+            const { error } = await supabase.from('vehicles').update({ vehicle_category: newKey }).eq('workspace_id', workspaceId).eq('id', vehicle.id);
+            if (error) throw error;
+          }
+        }
+        for (const service of services ?? []) {
+          const current = service.vehicle_categories ?? (service.vehicle_category ? [service.vehicle_category] : []);
+          const next = current.map((value: string) => normalizeCategoryKey(value) === oldKey ? newKey : value);
+          const legacyCategory = normalizeCategoryKey(service.vehicle_category ?? '') === oldKey ? newKey : service.vehicle_category;
+          if (next.some((value: string, index: number) => value !== current[index]) || legacyCategory !== service.vehicle_category) {
+            const { error } = await supabase.from('wash_services').update({ vehicle_categories: next, vehicle_category: legacyCategory }).eq('workspace_id', workspaceId).eq('id', service.id);
+            if (error) throw error;
+          }
+        }
+        const { error } = await supabase.from('workspace_vehicle_categories').update({ category_key: newKey, icon_key: categoryEditorIcon }).eq('workspace_id', workspaceId).eq('category_key', oldKey);
+        if (error) throw error;
+        if (category === oldKey) setCategory(newKey);
+        if (newVehicleCategory === oldKey) setNewVehicleCategory(newKey);
+      } else {
+        const { error } = await supabase.from('workspace_vehicle_categories').upsert({ workspace_id: workspaceId, category_key: oldKey, icon_key: categoryEditorIcon }, { onConflict: 'workspace_id,category_key' });
+        if (error) throw error;
+      }
+      setEditingCategoryKey(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['vehicle-form-categories', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['workspace-vehicle-categories', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['workspace-vehicle-category-icons', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['wash-services', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['wash-services-all', workspaceId] }),
+      ]);
+    } catch (error) {
+      setDialog({ title: 'Could not update category', message: error instanceof Error ? error.message : 'Please try again.' });
+    } finally { setCategoryBusy(false); }
+  }
+
+  function confirmDeleteCategory(key: string) {
+    if (isBuiltInCategory(key)) { setDialog({ title: 'Built-in category', message: 'Car, Bike and Other are built-in categories and cannot be deleted.' }); return; }
+    setDialog({
+      title: 'Delete vehicle category?',
+      message: 'Delete ' + key.split('_').join(' ') + '? This is only allowed when no vehicles or wash services use this category.',
+      confirmLabel: 'Delete category', destructive: true,
+      onConfirm: async () => {
+        if (!workspaceId) return;
+        const [{ data: vehicles, error: vehiclesError }, { data: services, error: servicesError }] = await Promise.all([
+          supabase.from('vehicles').select('id, vehicle_category').eq('workspace_id', workspaceId),
+          supabase.from('wash_services').select('id, vehicle_category, vehicle_categories').eq('workspace_id', workspaceId),
+        ]);
+        if (vehiclesError) throw vehiclesError;
+        if (servicesError) throw servicesError;
+        const usedByVehicle = (vehicles ?? []).some(vehicle => normalizeCategoryKey(vehicle.vehicle_category ?? '') === key);
+        const usedByService = (services ?? []).some(service => (service.vehicle_categories ?? (service.vehicle_category ? [service.vehicle_category] : [])).some((value: string) => normalizeCategoryKey(value) === key) || normalizeCategoryKey(service.vehicle_category ?? '') === key);
+        if (usedByVehicle || usedByService) { setDialog({ title: 'Category is in use', message: 'Reassign the vehicles and wash services using this category before deleting it.' }); return; }
+        const { error } = await supabase.from('workspace_vehicle_categories').delete().eq('workspace_id', workspaceId).eq('category_key', key);
+        if (error) throw error;
+        setDialog(null);
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['vehicle-form-categories', workspaceId] }),
+          queryClient.invalidateQueries({ queryKey: ['workspace-vehicle-categories', workspaceId] }),
+          queryClient.invalidateQueries({ queryKey: ['workspace-vehicle-category-icons', workspaceId] }),
+        ]);
+      },
+    });
+  }
 
   const save = useMutation({
     mutationFn: async () => {
@@ -263,6 +359,14 @@ export default function VehiclesScreen() {
           {canManage ? <Pressable accessibilityRole="button" onPress={openNew} style={[styles.addButton, { backgroundColor: colors.primary }]}><Text style={[styles.addButtonText, { color: colors.onPrimary }]}>＋ Add</Text></Pressable> : null}
         </View>
 
+        <View style={[styles.categorySummary, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={[styles.label, { color: colors.text }]}>Vehicle categories</Text>
+            <Text style={[styles.subtitle, { color: colors.mutedText }]}>{categoriesQuery.data?.values.length ?? 3} categories · Manage names and icons</Text>
+          </View>
+          {activeMembership?.role === 'owner' ? <Pressable accessibilityRole="button" onPress={() => { setEditingCategoryKey(null); setCategoryManagerVisible(true); }} style={[styles.manageCategoriesButton, { borderColor: colors.border }]}><Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>Manage</Text></Pressable> : null}
+        </View>
+
         <View style={[styles.searchBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={{ color: colors.mutedText, fontSize: 17 }}>⌕</Text>
           <TextInput value={search} onChangeText={setSearch} placeholder="Search vehicle no., registration, model or customer" placeholderTextColor={colors.mutedText} returnKeyType="search" style={[styles.searchInput, { color: colors.text }]} />
@@ -345,6 +449,40 @@ export default function VehiclesScreen() {
           </View>
         ))}
       </ScrollView>
+
+      <Modal visible={categoryManagerVisible} transparent animationType="fade" onRequestClose={() => { if (!categoryBusy) { setCategoryManagerVisible(false); setEditingCategoryKey(null); } }}>
+        <View style={styles.categoryManagerBackdrop}>
+          <View style={[styles.categoryManagerModal, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={styles.modalHeader}>
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>{editingCategoryKey ? 'Edit category' : 'Manage categories'}</Text>
+                <Text style={[styles.subtitle, { color: colors.mutedText }]}>{editingCategoryKey ? 'Change the category name and icon.' : 'Edit or delete custom vehicle categories.'}</Text>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close" disabled={categoryBusy} onPress={() => { setCategoryManagerVisible(false); setEditingCategoryKey(null); }}><Text style={{ color: colors.mutedText, fontSize: 25 }}>×</Text></Pressable>
+            </View>
+            {editingCategoryKey ? <>
+              <TextInput value={categoryEditorName} onChangeText={setCategoryEditorName} editable={!categoryBusy && !isBuiltInCategory(editingCategoryKey)} placeholder="Category name" placeholderTextColor={colors.mutedText} style={[styles.input, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]} />
+              {isBuiltInCategory(editingCategoryKey) ? <Text style={[styles.subtitle, { color: colors.mutedText }]}>Built-in category names are fixed, but you can change their icons.</Text> : null}
+              <Text style={[styles.label, { color: colors.text }]}>Choose icon</Text>
+              <ScrollView contentContainerStyle={styles.categoryIconChoices} keyboardShouldPersistTaps="handled">
+                {ICON_OPTIONS.filter(option => option.group === 'Vehicles').map(option => <Pressable key={option.key} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ checked: categoryEditorIcon === option.key }} disabled={categoryBusy} onPress={() => setCategoryEditorIcon(option.key)} style={[styles.categoryIconChoice, { backgroundColor: categoryEditorIcon === option.key ? colors.primary : colors.background, borderColor: categoryEditorIcon === option.key ? colors.primary : colors.border }]}><Text style={{ fontSize: 18 }}>{option.emoji}</Text></Pressable>)}
+              </ScrollView>
+              <View style={styles.categoryManagerActions}>
+                <Pressable disabled={categoryBusy} onPress={() => setEditingCategoryKey(null)} style={[styles.dialogButton, { backgroundColor: colors.background, borderColor: colors.border }]}><Text style={{ color: colors.text, fontWeight: '700' }}>Back</Text></Pressable>
+                <Pressable disabled={categoryBusy || !categoryEditorName.trim()} onPress={() => void saveCategoryChanges()} style={[styles.dialogButton, { backgroundColor: colors.primary, borderColor: colors.primary }]}>{categoryBusy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Save changes</Text>}</Pressable>
+              </View>
+            </> : <ScrollView contentContainerStyle={{ gap: 8 }}>
+              {(categoriesQuery.data?.values ?? ['car', 'bike', 'other']).map(key => <View key={key} style={[styles.categoryManagerRow, { borderColor: colors.border, backgroundColor: colors.background }]}>
+                <Text style={{ fontSize: 20 }}>{getIconEmoji(categoriesQuery.data?.icons[key] ?? defaultVehicleIcon(key))}</Text>
+                <Text style={[styles.categoryManagerName, { color: colors.text }]}>{key.split('_').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ')}</Text>
+                {isBuiltInCategory(key) ? <Text style={[styles.subtitle, { color: colors.mutedText }]}>Built-in</Text> : null}
+                <Pressable accessibilityRole="button" accessibilityLabel={'Edit ' + key + ' category'} onPress={() => openCategoryEditor(key)}><Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>Edit</Text></Pressable>
+                {!isBuiltInCategory(key) ? <Pressable accessibilityRole="button" accessibilityLabel={'Delete ' + key + ' category'} onPress={() => confirmDeleteCategory(key)}><Text style={{ color: colors.danger, fontSize: 12, fontWeight: '800' }}>Delete</Text></Pressable> : null}
+              </View>)}
+            </ScrollView>}
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={() => { if (!save.isPending) setModalVisible(false); }}>
         <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -489,6 +627,13 @@ const styles = StyleSheet.create({
   listToggle: { flexDirection: 'row', borderWidth: 1, borderRadius: 11, padding: 3, gap: 3 },
   listToggleButton: { flex: 1, minHeight: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   count: { fontSize: 12, fontWeight: '700', marginTop: 1 },
+  categorySummary: { borderWidth: 1, borderRadius: 11, padding: 11, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  manageCategoriesButton: { minHeight: 34, borderWidth: 1, borderRadius: 8, paddingHorizontal: 11, alignItems: 'center', justifyContent: 'center' },
+  categoryManagerBackdrop: { flex: 1, backgroundColor: '#00000088', alignItems: 'center', justifyContent: 'center', padding: 22 },
+  categoryManagerModal: { width: '100%', maxWidth: 430, maxHeight: '82%', borderWidth: 1, borderRadius: 16, padding: 16, gap: 14 },
+  categoryManagerRow: { minHeight: 48, borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  categoryManagerName: { flex: 1, fontSize: 13, fontWeight: '700' },
+  categoryManagerActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
   vehicleCard: { borderWidth: 1, borderRadius: 11, padding: 9, flexDirection: 'row', alignItems: 'center', gap: 11, flexWrap: 'wrap' },
   avatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   vehicleName: { fontSize: 12, fontWeight: '700' },
