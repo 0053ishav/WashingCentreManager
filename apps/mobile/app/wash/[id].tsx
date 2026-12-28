@@ -773,7 +773,7 @@ export default function WashDetailsScreen() {
             <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>Vehicle</Text>
-                {canManage && details.vehicle ? <Pressable accessibilityRole="button" accessibilityLabel="Edit vehicle details" onPress={openEditVehicle}
+                {canManage ? <Pressable accessibilityRole="button" accessibilityLabel="Edit vehicle details" onPress={openEditVehicle}
                   style={[styles.iconButton, { width: 34, height: 34, backgroundColor: colors.background, borderColor: colors.border }]}>
                   <SymbolView name={{ ios: 'pencil', android: 'edit' }} size={16} tintColor={colors.primary} />
                 </Pressable> : null}
