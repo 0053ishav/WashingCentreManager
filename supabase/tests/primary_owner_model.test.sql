@@ -27,7 +27,7 @@ insert into public.workspace_members (workspace_id, user_id, role, is_primary_ow
   ('30000000-0000-4000-8000-000000000001', 'test-manager-removable-viewer', 'viewer', false),
   ('30000000-0000-4000-8000-000000000001', 'test-manager-actor', 'manager', false);
 
--- Resolve fixture membership IDs before switching to the restricted authenticated role.
+-- Resolve membership IDs before switching to the restricted authenticated role.
 select set_config('test.membership_viewer', (select id::text from public.workspace_members where user_id = 'test-promotable-viewer'), true);
 select set_config('test.membership_manager', (select id::text from public.workspace_members where user_id = 'test-promotable-manager'), true);
 select set_config('test.membership_removable_viewer', (select id::text from public.workspace_members where user_id = 'test-removable-viewer'), true);
@@ -40,148 +40,81 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"test-secondary-owner","role":"authenticated"}', true);
 
 select extensions.lives_ok(
-  'select public.update_workspace_member_role(
-    current_setting(''test.membership_viewer'')::uuid,
-    ''manager''
-  )',
+  $$select public.update_workspace_member_role(current_setting('test.membership_viewer')::uuid, 'manager')$$,
   'Secondary owner can promote a viewer to manager'
 );
-
 select extensions.lives_ok(
-  'select public.update_workspace_member_role(
-    current_setting(''test.membership_manager'')::uuid,
-    ''viewer''
-  )',
+  $$select public.update_workspace_member_role(current_setting('test.membership_manager')::uuid, 'viewer')$$,
   'Secondary owner can demote a manager to viewer'
 );
-
 select extensions.lives_ok(
-  'select public.remove_workspace_member(
-    current_setting(''test.membership_removable_viewer'')::uuid
-  )',
+  $$select public.remove_workspace_member(current_setting('test.membership_removable_viewer')::uuid)$$,
   'Secondary owner can remove an ordinary member'
 );
-
 select extensions.throws_ok(
-  'select public.update_workspace_member_role(
-    current_setting(''test.membership_manager'')::uuid,
-    ''owner''
-  )',
-  '42501',
-  null,
+  $$select public.update_workspace_member_role(current_setting('test.membership_manager')::uuid, 'owner')$$,
+  '42501', null,
   'Secondary owner cannot promote a member to owner'
 );
-
 select extensions.throws_ok(
-  'select public.update_workspace_member_role(
-    current_setting(''test.membership_secondary_remove'')::uuid,
-    ''manager''
-  )',
-  '42501',
-  null,
+  $$select public.update_workspace_member_role(current_setting('test.membership_secondary_remove')::uuid, 'manager')$$,
+  '42501', null,
   'Secondary owner cannot demote another owner'
 );
-
 select extensions.throws_ok(
-  'select public.remove_workspace_member(
-    current_setting(''test.membership_secondary_remove'')::uuid
-  )',
-  '42501',
-  null,
+  $$select public.remove_workspace_member(current_setting('test.membership_secondary_remove')::uuid)$$,
+  '42501', null,
   'Secondary owner cannot remove another owner'
 );
-
 select extensions.throws_ok(
-  'select public.update_workspace_member_role(
-    current_setting(''test.membership_primary'')::uuid,
-    ''manager''
-  )',
-  '42501',
-  null,
+  $$select public.update_workspace_member_role(current_setting('test.membership_primary')::uuid, 'manager')$$,
+  '42501', null,
   'Secondary owner cannot demote the primary owner'
 );
-
 select extensions.throws_ok(
-  'select public.remove_workspace_member(
-    current_setting(''test.membership_primary'')::uuid
-  )',
-  '42501',
-  null,
+  $$select public.remove_workspace_member(current_setting('test.membership_primary')::uuid)$$,
+  '42501', null,
   'Secondary owner cannot remove the primary owner'
 );
 
 select set_config('request.jwt.claims', '{"sub":"test-manager-actor","role":"authenticated"}', true);
-
 select extensions.throws_ok(
-  'select public.update_workspace_member_role(
-    current_setting(''test.membership_viewer'')::uuid,
-    ''manager''
-  )',
-  '42501',
-  null,
+  $$select public.update_workspace_member_role(current_setting('test.membership_viewer')::uuid, 'manager')$$,
+  '42501', null,
   'Manager cannot change member roles'
 );
-
 select extensions.throws_ok(
-  'select public.remove_workspace_member(
-    current_setting(''test.membership_manager_removable_viewer'')::uuid
-  )$,
-  ''42501'',
-  null,
-  ''Manager cannot remove members''
+  $$select public.remove_workspace_member(current_setting('test.membership_manager_removable_viewer')::uuid)$$,
+  '42501', null,
+  'Manager cannot remove members'
 );
 
-select set_config(''request.jwt.claims'', ''{"sub":"test-primary-owner","role":"authenticated"}'', true);
-
+select set_config('request.jwt.claims', '{"sub":"test-primary-owner","role":"authenticated"}', true);
 select extensions.lives_ok(
-  'select public.update_workspace_member_role(
-    current_setting('test.membership_manager')::uuid,
-    'owner'
-  )',
-  ''Primary owner can promote a manager to owner''
+  $$select public.update_workspace_member_role(current_setting('test.membership_manager')::uuid, 'owner')$$,
+  'Primary owner can promote a manager to owner'
 );
-
 select extensions.lives_ok(
-  'select public.update_workspace_member_role(
-    current_setting('test.membership_secondary')::uuid,
-    'manager'
-  )',
-  ''Primary owner can demote a secondary owner''
+  $$select public.update_workspace_member_role(current_setting('test.membership_secondary')::uuid, 'manager')$$,
+  'Primary owner can demote a secondary owner'
 );
-
 select extensions.lives_ok(
-  'select public.remove_workspace_member(
-    current_setting('test.membership_secondary_remove')::uuid
-  )',
-  ''Primary owner can remove a secondary owner''
+  $$select public.remove_workspace_member(current_setting('test.membership_secondary_remove')::uuid)$$,
+  'Primary owner can remove a secondary owner'
 );
-
 select extensions.throws_ok(
-  'select public.update_workspace_member_role(
-    current_setting('test.membership_primary')::uuid,
-    'manager'
-  )',
-  ''42501'',
-  null,
-  ''Primary owner cannot demote themselves''
+  $$select public.update_workspace_member_role(current_setting('test.membership_primary')::uuid, 'manager')$$,
+  '42501', null,
+  'Primary owner cannot demote themselves'
 );
-
 select extensions.throws_ok(
-  'select public.remove_workspace_member(
-    current_setting('test.membership_primary')::uuid
-  )',
-  ''42501'',
-  null,
-  ''Primary owner cannot remove themselves''
+  $$select public.remove_workspace_member(current_setting('test.membership_primary')::uuid)$$,
+  '42501', null,
+  'Primary owner cannot remove themselves'
 );
-
 select extensions.throws_ok(
-  'select public.update_workspace_member_role(
-    current_setting('test.membership_viewer')::uuid,
-    'not-a-role'
-  )$$,
-  '22023',
-  null,
+  $$select public.update_workspace_member_role(current_setting('test.membership_viewer')::uuid, 'not-a-role')$$,
+  '22023', null,
   'Invalid roles are rejected'
 );
 
@@ -193,19 +126,16 @@ select extensions.is(
   'Exactly one primary owner remains after all permitted changes'
 );
 
--- Direct table writes must not bypass the RPC authorization boundary.
-select extensions.throws_ok(
-  'update public.workspace_members set is_primary_owner = false where id = current_setting(''test.membership_primary'')::uuid',
-  '42501',
-  null,
-  'Authenticated users cannot directly clear the primary-owner flag'
+-- Authenticated clients must not have direct table privileges that bypass RPC checks.
+select extensions.is(
+  has_table_privilege('authenticated', 'public.workspace_members', 'UPDATE'),
+  false,
+  'Authenticated users cannot directly update workspace memberships'
 );
-
-select extensions.throws_ok(
-  'delete from public.workspace_members where id = current_setting(''test.membership_primary'')::uuid',
-  '42501',
-  null,
-  'Authenticated users cannot directly delete the primary owner membership'
+select extensions.is(
+  has_table_privilege('authenticated', 'public.workspace_members', 'DELETE'),
+  false,
+  'Authenticated users cannot directly delete workspace memberships'
 );
 
 select * from extensions.finish();
