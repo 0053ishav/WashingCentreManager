@@ -195,7 +195,6 @@ export default function VehiclesScreen() {
         const { error } = await supabase.from('workspace_vehicle_categories').update({ category_key: newKey, icon_key: categoryEditorIcon }).eq('workspace_id', workspaceId).eq('category_key', oldKey);
         if (error) throw error;
         if (category === oldKey) setCategory(newKey);
-        if (newVehicleCategory === oldKey) setNewVehicleCategory(newKey);
       } else {
         const { error } = await supabase.from('workspace_vehicle_categories').upsert({ workspace_id: workspaceId, category_key: oldKey, icon_key: categoryEditorIcon }, { onConflict: 'workspace_id,category_key' });
         if (error) throw error;
