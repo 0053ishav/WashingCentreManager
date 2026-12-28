@@ -162,6 +162,10 @@ export default function WashDetailsScreen() {
   const [editVehicleDetailsExpanded, setEditVehicleDetailsExpanded] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [editingVehicle, setEditingVehicle] = useState(false);
+  const [vehicleEditorMode, setVehicleEditorMode] = useState<'edit' | 'existing' | 'new'>('edit');
+  const [selectedExistingVehicleId, setSelectedExistingVehicleId] = useState<string | null>(null);
+  const [existingVehicleSearch, setExistingVehicleSearch] = useState('');
+  const [linkVehicleCustomer, setLinkVehicleCustomer] = useState(true);
   const [vehicleRegistration, setVehicleRegistration] = useState('');
   const [vehicleModel, setVehicleModel] = useState('');
   const [vehicleCategory, setVehicleCategory] = useState('car');
@@ -169,6 +173,9 @@ export default function WashDetailsScreen() {
   const [addingVehicleCategory, setAddingVehicleCategory] = useState(false);
   const [vehicleError, setVehicleError] = useState<string | null>(null);
   const [editingCustomer, setEditingCustomer] = useState(false);
+  const [customerEditorMode, setCustomerEditorMode] = useState<'edit' | 'existing' | 'new'>('edit');
+  const [selectedExistingCustomerId, setSelectedExistingCustomerId] = useState<string | null>(null);
+  const [existingCustomerSearch, setExistingCustomerSearch] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerError, setCustomerError] = useState<string | null>(null);
@@ -187,7 +194,7 @@ export default function WashDetailsScreen() {
   });
   const editCustomersQuery = useQuery({
     queryKey: ['customers', workspaceId],
-    enabled: Boolean(workspaceId && editingWash),
+    enabled: Boolean(workspaceId && (editingWash || editingCustomer)),
     queryFn: async () => {
       const { data, error } = await supabase.from('customers')
         .select('id, customer_number, name, phone').eq('workspace_id', workspaceId!)
@@ -198,7 +205,7 @@ export default function WashDetailsScreen() {
   });
   const editVehiclesQuery = useQuery({
     queryKey: ['vehicles', workspaceId],
-    enabled: Boolean(workspaceId && editingWash),
+    enabled: Boolean(workspaceId && (editingWash || editingVehicle)),
     queryFn: async () => {
       const { data, error } = await supabase.from('vehicles')
         .select('id, vehicle_number, registration_number, vehicle_category, make_model, customer_id')
@@ -403,6 +410,10 @@ export default function WashDetailsScreen() {
     setVehicleCategory(details.vehicle?.vehicle_category ?? details.wash.vehicle_category ?? 'car');
     setNewVehicleCategory('');
     setVehicleError(null);
+    setVehicleEditorMode(details.vehicle ? 'edit' : 'new');
+    setSelectedExistingVehicleId(null);
+    setExistingVehicleSearch('');
+    setLinkVehicleCustomer(true);
     setEditingVehicle(true);
   };
 
@@ -441,10 +452,19 @@ export default function WashDetailsScreen() {
   const saveVehicleMutation = useMutation({
     mutationFn: async () => {
       if (!workspaceId || !id || !details) throw new Error('Wash record is unavailable.');
-      const nextCategory = vehicleCategory.trim().toLowerCase() || 'other';
-      let vehicleId = details.vehicle?.id ?? null;
+      let vehicleId: string | null = null;
+      let nextCategory = vehicleCategory.trim().toLowerCase() || 'other';
+      let linkedCustomerId = details.customer?.id ?? null;
 
-      if (vehicleId) {
+      if (vehicleEditorMode === 'existing') {
+        if (!selectedExistingVehicleId) throw new Error('Select an existing vehicle.');
+        const selectedVehicle = (editVehiclesQuery.data ?? []).find(vehicle => vehicle.id === selectedExistingVehicleId);
+        if (!selectedVehicle) throw new Error('The selected vehicle is no longer available. Refresh and try again.');
+        vehicleId = selectedVehicle.id;
+        nextCategory = selectedVehicle.vehicle_category ?? nextCategory;
+        if (linkVehicleCustomer && selectedVehicle.customer_id) linkedCustomerId = selectedVehicle.customer_id;
+      } else if (vehicleEditorMode === 'edit' && details.vehicle?.id) {
+        vehicleId = details.vehicle.id;
         const { error } = await supabase.from('vehicles').update({
           registration_number: vehicleRegistration.trim().toUpperCase() || null,
           make_model: vehicleModel.trim() || null,
@@ -463,10 +483,12 @@ export default function WashDetailsScreen() {
         vehicleId = createdVehicle.id;
       }
 
-      const { error: washError } = await supabase.from('wash_records').update({
+      const washUpdate: { vehicle_id: string | null; vehicle_category: string; customer_id?: string | null } = {
         vehicle_id: vehicleId,
         vehicle_category: nextCategory,
-      }).eq('id', id).eq('workspace_id', workspaceId);
+      };
+      if (vehicleEditorMode === 'existing' && linkVehicleCustomer && linkedCustomerId) washUpdate.customer_id = linkedCustomerId;
+      const { error: washError } = await supabase.from('wash_records').update(washUpdate).eq('id', id).eq('workspace_id', workspaceId);
       if (washError) throw washError;
     },
     onSuccess: async () => {
@@ -515,22 +537,31 @@ export default function WashDetailsScreen() {
     setCustomerName(details.customer?.name ?? '');
     setCustomerPhone(details.customer?.phone ?? '');
     setCustomerError(null);
+    setCustomerEditorMode(details.customer ? 'edit' : 'new');
+    setSelectedExistingCustomerId(null);
+    setExistingCustomerSearch('');
     setEditingCustomer(true);
   };
 
   const saveCustomerMutation = useMutation({
     mutationFn: async () => {
       if (!workspaceId || !id || !details) throw new Error('Wash record is unavailable.');
-      if (!customerName.trim()) throw new Error('Enter the customer name.');
-
-      let customerId = details.customer?.id ?? null;
-      if (customerId) {
+      let customerId: string;
+      if (customerEditorMode === 'existing') {
+        if (!selectedExistingCustomerId) throw new Error('Select an existing customer.');
+        const selectedCustomer = (editCustomersQuery.data ?? []).find(customer => customer.id === selectedExistingCustomerId);
+        if (!selectedCustomer) throw new Error('The selected customer is no longer available. Refresh and try again.');
+        customerId = selectedCustomer.id;
+      } else if (customerEditorMode === 'edit' && details.customer?.id) {
+        customerId = details.customer.id;
+        if (!customerName.trim()) throw new Error('Enter the customer name.');
         const { error } = await supabase.from('customers').update({
           name: customerName.trim(),
           phone: customerPhone.trim() || null,
         }).eq('id', customerId).eq('workspace_id', workspaceId);
         if (error) throw error;
       } else {
+        if (!customerName.trim()) throw new Error('Enter the customer name.');
         const { data: createdCustomer, error } = await supabase.from('customers').insert({
           workspace_id: workspaceId,
           name: customerName.trim(),
@@ -538,19 +569,11 @@ export default function WashDetailsScreen() {
         }).select('id').single();
         if (error) throw error;
         customerId = createdCustomer.id;
-
-        const { error: washError } = await supabase.from('wash_records').update({
-          customer_id: customerId,
-        }).eq('id', id).eq('workspace_id', workspaceId);
-        if (washError) throw washError;
-
-        if (details.vehicle?.id) {
-          const { error: vehicleError } = await supabase.from('vehicles').update({
-            customer_id: customerId,
-          }).eq('id', details.vehicle.id).eq('workspace_id', workspaceId);
-          if (vehicleError) throw vehicleError;
-        }
       }
+
+      const { error: washError } = await supabase.from('wash_records').update({ customer_id: customerId })
+        .eq('id', id).eq('workspace_id', workspaceId);
+      if (washError) throw washError;
     },
     onSuccess: async () => {
       setEditingCustomer(false);
