@@ -606,27 +606,39 @@ export default function WashDetailsScreen() {
   const shareReceipt = () => { if (details) void Share.share({ title: 'Wash receipt', message: receiptText() }); };
   const saveExportFile = async (filename: string, content: string, mimeType: string, isBase64 = false) => {
     if (Platform.OS === 'android') {
-      // Older installed development builds may not yet contain the notification API.
-      // Keep the original four-argument save path working until the native rebuild is installed.
-      const requestNotificationPermission = DirectDownloads.requestNotificationPermission;
-      const supportsDownloadNotifications = typeof requestNotificationPermission === 'function';
-      const notificationPermission = supportsDownloadNotifications
-        ? await requestNotificationPermission()
-        : { granted: false };
+      // Request notification permission on every export until Android grants it.
+      const notificationPermission = await DirectDownloads.requestNotificationPermission();
+      await DirectDownloads.saveToDownloads(
+        filename,
+        mimeType,
+        content,
+        isBase64,
+        notificationPermission.granted === true,
+      );
 
-      if (supportsDownloadNotifications) {
-        await DirectDownloads.saveToDownloads(filename, mimeType, content, isBase64, notificationPermission.granted === true);
+      if (notificationPermission.granted === true) {
+        setAppAlert({
+          title: 'Download complete',
+          message: filename + ' saved to Downloads.',
+          variant: 'success',
+        });
+      } else if (notificationPermission.canAskAgain === false) {
+        setAppAlert({
+          title: 'Enable download notifications',
+          message: 'Android has blocked the notification prompt. Enable notifications for Washing Centre Manager in system settings to receive download alerts.',
+          variant: 'warning',
+          buttons: [
+            { text: 'Not now', style: 'cancel' },
+            { text: 'Open settings', onPress: () => { void Linking.openSettings(); } },
+          ],
+        });
       } else {
-        await DirectDownloads.saveToDownloads(filename, mimeType, content, isBase64);
+        setAppAlert({
+          title: 'Download complete',
+          message: filename + ' saved to Downloads. Allow notifications when Android asks so download alerts can appear.',
+          variant: 'success',
+        });
       }
-
-      setAppAlert({
-        title: 'Download complete',
-        message: filename + ' saved to Downloads.' + (notificationPermission.granted === true
-          ? ''
-          : ' Rebuild and install the latest Android app, then allow notifications to receive download alerts.'),
-        variant: 'success',
-      });
       return true;
     }
     if (!FileSystem.documentDirectory) throw new Error('A local documents folder is unavailable on this device.');
