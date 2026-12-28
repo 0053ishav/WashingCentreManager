@@ -79,6 +79,19 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="vehicles"
+        options={{
+          title: 'Vehicles',
+          tabBarIcon: ({ color }) => (
+            <SymbolView
+              name={{ ios: 'car.side.fill', android: 'directions_car', web: 'directions_car' }}
+              tintColor={color}
+              size={21}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="more"
         options={{
           title: 'More',
