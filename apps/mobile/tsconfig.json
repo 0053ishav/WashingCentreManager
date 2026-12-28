@@ -5,6 +5,9 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "wcm-direct-downloads": [
+        "./modules/direct-downloads/src/index.ts"
       ]
     }
   },
