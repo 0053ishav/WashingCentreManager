@@ -103,16 +103,10 @@ async function getAppIconDataUri(): Promise<string> {
   try {
     const asset = Image.resolveAssetSource(require('../../assets/images/icon.png'));
     if (!asset?.uri) return '';
-    const response = await fetch(asset.uri);
-    if (!response.ok) return '';
-    const blob = await response.blob();
-
-    return await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-      reader.onerror = () => reject(reader.error ?? new Error('Could not read app icon.'));
-      reader.readAsDataURL(blob);
+    const base64 = await FileSystem.readAsStringAsync(asset.uri, {
+      encoding: FileSystem.EncodingType.Base64,
     });
+    return 'data:image/png;base64,' + base64;
   } catch {
     return '';
   }
@@ -612,19 +606,25 @@ export default function WashDetailsScreen() {
   const shareReceipt = () => { if (details) void Share.share({ title: 'Wash receipt', message: receiptText() }); };
   const saveExportFile = async (filename: string, content: string, mimeType: string, isBase64 = false) => {
     if (Platform.OS === 'android') {
-      const notificationPermission = await DirectDownloads.requestNotificationPermission();
-      await DirectDownloads.saveToDownloads(
-        filename,
-        mimeType,
-        content,
-        isBase64,
-        notificationPermission.granted === true,
-      );
+      // Older installed development builds may not yet contain the notification API.
+      // Keep the original four-argument save path working until the native rebuild is installed.
+      const requestNotificationPermission = DirectDownloads.requestNotificationPermission;
+      const supportsDownloadNotifications = typeof requestNotificationPermission === 'function';
+      const notificationPermission = supportsDownloadNotifications
+        ? await requestNotificationPermission()
+        : { granted: false };
+
+      if (supportsDownloadNotifications) {
+        await DirectDownloads.saveToDownloads(filename, mimeType, content, isBase64, notificationPermission.granted === true);
+      } else {
+        await DirectDownloads.saveToDownloads(filename, mimeType, content, isBase64);
+      }
+
       setAppAlert({
         title: 'Download complete',
         message: filename + ' saved to Downloads.' + (notificationPermission.granted === true
           ? ''
-          : ' Enable notifications for Washing Centre Manager in Android settings to see download alerts.'),
+          : ' Rebuild and install the latest Android app, then allow notifications to receive download alerts.'),
         variant: 'success',
       });
       return true;
