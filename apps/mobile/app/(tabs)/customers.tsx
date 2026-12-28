@@ -396,7 +396,7 @@ const styles = StyleSheet.create({
   emptyIcon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   emptyTitle: { fontSize: 16, fontWeight: '800' },
   emptyAction: { minHeight: 44, borderRadius: 10, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
-  modalBackdrop: { flex: 1, backgroundColor: '#00000088', justifyContent: 'flex-end' },
+  modalBackdrop: { flex: 1, backgroundColor: 'transparent', justifyContent: 'flex-end' },
   modal: { maxHeight: '88%', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, padding: 16, gap: 17 },
   modalHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   modalTitle: { fontSize: 19, fontWeight: '800' },
