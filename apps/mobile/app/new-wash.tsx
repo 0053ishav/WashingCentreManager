@@ -207,6 +207,21 @@ export default function NewWashScreen() {
           </Pressable>
           <Text style={[styles.headerTitle, { color: colors.text }]}>New wash</Text>
         </View>
+        <View style={styles.plateCard}>
+          <View style={styles.plateCountry}>
+            <Text style={styles.plateCountryText}>IND</Text>
+          </View>
+          <TextInput
+            value={registrationNumber}
+            onChangeText={(value) => { setRegistrationNumber(value.toUpperCase()); if (value.trim()) setVehicleId(null); }}
+            autoCapitalize="characters"
+            placeholder="VEHICLE NUMBER"
+            placeholderTextColor="#858B95"
+            accessibilityLabel="Vehicle registration number"
+            style={styles.plateInput}
+          />
+        </View>
+
         <View style={{ gap: 6 }}>
           <Text style={[styles.subtitle, { color: colors.mutedText }]}>Choose the vehicle category and a service that covers it. The service price is applied automatically.</Text>
         </View>
@@ -245,7 +260,7 @@ export default function NewWashScreen() {
             return <Pressable key={v.id} onPress={() => {
               setVehicleId(v.id);
               if (v.vehicle_category) setCategory(v.vehicle_category);
-              setRegistrationNumber('');
+              setRegistrationNumber(v.registration_number ?? '');
               if (v.customer_id) setCustomerId(v.customer_id);
               setVehicleSearch('');
             }} style={[styles.pickerOption, { backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border }]}>
@@ -279,35 +294,6 @@ export default function NewWashScreen() {
             );
           })}
         </View>
-
-        <Pressable
-          onPress={() => setVehicleDetailsExpanded((expanded) => !expanded)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: vehicleDetailsExpanded }}
-          style={[styles.detailsToggle, { backgroundColor: colors.surface, borderColor: colors.border }]}
-        >
-          <View style={{ flex: 1, gap: 3 }}>
-            <Text style={[styles.label, { color: colors.text }]}>Vehicle details (optional)</Text>
-            <Text style={[styles.subtitle, { color: colors.mutedText }]}>
-              {vehicleDetailsExpanded ? 'Add registration number' : 'Add registration number if needed'}
-            </Text>
-          </View>
-          <Text style={{ color: colors.primary, fontSize: 20, fontWeight: '800' }}>{vehicleDetailsExpanded ? '−' : '+'}</Text>
-        </Pressable>
-
-        {vehicleDetailsExpanded ? (
-          <View style={[styles.detailsCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.label, { color: colors.text }]}>Registration number (optional)</Text>
-            <TextInput
-              value={registrationNumber}
-              onChangeText={(value) => { setRegistrationNumber(value); if (value.trim()) setVehicleId(null); }}
-              autoCapitalize="characters"
-              placeholder="e.g. HR06AB1234"
-              placeholderTextColor={colors.mutedText}
-              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
-            />
-          </View>
-        ) : null}
 
         <View style={styles.serviceHeading}>
           <Text style={[styles.label, { color: colors.text }]}>2. Select service</Text>
@@ -467,8 +453,10 @@ const styles = StyleSheet.create({
   label: { fontSize: 14, fontWeight: '800' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
   category: { minHeight: 72, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 16 },
-  detailsToggle: { borderWidth: 1, borderRadius: 12, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  detailsCard: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 9 },
+  plateCard: { height: 76, borderWidth: 1.5, borderColor: '#172033', borderRadius: 13, overflow: 'hidden', flexDirection: 'row', backgroundColor: '#FFFFFF', marginBottom: 2 },
+  plateCountry: { width: 48, backgroundColor: '#1749A2', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 7 },
+  plateCountryText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
+  plateInput: { flex: 1, textAlign: 'center', fontSize: 22, letterSpacing: 2.5, fontWeight: '900', color: '#172033', paddingHorizontal: 8 },
   serviceHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
   statusChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pickerResults: { gap: 6 },
