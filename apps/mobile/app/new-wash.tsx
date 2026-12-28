@@ -478,11 +478,11 @@ export default function NewWashScreen() {
                 accessibilityRole="radio"
                 accessibilityState={{ checked: selected }}
                 style={[
-                  styles.statusOption,
+                  styles.washStatusOption,
                   { backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border },
                 ]}
               >
-                <Text style={{ color: selected ? colors.onPrimary : colors.text, fontWeight: '700' }}>{option.label}</Text>
+                <Text style={{ color: selected ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '700' }}>{option.label}</Text>
               </Pressable>
             );
           })}
@@ -582,6 +582,7 @@ const styles = StyleSheet.create({
   pickerOption: { minHeight: 42, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center', gap: 2 },
   paymentSection: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 10 },
   statusOption: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
+  washStatusOption: { minHeight: 34, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, alignItems: 'center', justifyContent: 'center' },
   service: { borderWidth: 1, borderRadius: 12, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
   serviceVehicleIcon: { width: 40, height: 40, borderWidth: 1, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   serviceVehicleEmoji: { fontSize: 21 },
