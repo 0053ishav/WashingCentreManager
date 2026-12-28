@@ -1,7 +1,7 @@
 import { requireNativeModule } from 'expo-modules-core';
 
 export type DirectDownloadsModule = {
-  requestNotificationPermission(): Promise<{ granted?: boolean }>;
+  requestNotificationPermission(): Promise<{ granted?: boolean; canAskAgain?: boolean }>;
   saveToDownloads(
     filename: string,
     mimeType: string,
