@@ -373,6 +373,7 @@ export default function HomeScreen() {
                 <WashCard
                   key={wash.id}
                   wash={wash}
+                  variant="compact"
                   paidAmount={paymentByWash.get(wash.id) ?? 0}
                   colors={colors}
                   vehicleEmoji={getIconEmoji(categoryIcons[wash.vehicle_category ?? ''] ?? defaultVehicleIcon(wash.vehicle_category ?? ''))}
