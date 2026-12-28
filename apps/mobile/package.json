@@ -69,6 +69,9 @@
         "expo-router",
         "expo-splash-screen"
       ]
+    },
+    "autolinking": {
+      "nativeModulesDir": "./native-modules"
     }
   }
 }
