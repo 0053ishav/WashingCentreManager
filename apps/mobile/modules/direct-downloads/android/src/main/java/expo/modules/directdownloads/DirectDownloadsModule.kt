@@ -1,18 +1,47 @@
 package expo.modules.directdownloads
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import expo.modules.interfaces.permissions.Permissions
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 class DirectDownloadsModule : Module() {
+  companion object {
+    private const val CHANNEL_ID = "wcm-downloads"
+  }
+
   override fun definition() = ModuleDefinition {
     Name("DirectDownloads")
 
-    AsyncFunction("saveToDownloads") { filename: String, mimeType: String, content: String, isBase64: Boolean ->
+    AsyncFunction("requestNotificationPermission") { promise: Promise ->
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        promise.resolve(mapOf("granted" to true))
+      } else {
+        val permissionsManager = appContext.permissions
+          ?: throw IllegalStateException("Android permissions manager is unavailable.")
+        Permissions.askForPermissionsWithPermissionsManager(
+          permissionsManager,
+          promise,
+          Manifest.permission.POST_NOTIFICATIONS
+        )
+      }
+    }
+
+    AsyncFunction("saveToDownloads") { filename: String, mimeType: String, content: String, isBase64: Boolean, showNotification: Boolean ->
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
         throw IllegalStateException("Direct Downloads requires Android 10 or newer.")
       }
@@ -41,11 +70,49 @@ class DirectDownloadsModule : Module() {
           put(MediaStore.MediaColumns.IS_PENDING, 0)
         }
         resolver.update(uri, completed, null, null)
+
+        if (showNotification && NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+          postDownloadNotification(context, filename)
+        }
+
         uri.toString()
       } catch (error: Exception) {
         resolver.delete(uri, null, null)
         throw error
       }
     }
+  }
+
+  private fun postDownloadNotification(context: Context, filename: String) {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      manager.createNotificationChannel(
+        NotificationChannel(CHANNEL_ID, "Downloads", NotificationManager.IMPORTANCE_DEFAULT).apply {
+          description = "Notifications when exported wash files are saved."
+        }
+      )
+    }
+
+    val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+    val pendingIntent = launchIntent?.let {
+      PendingIntent.getActivity(
+        context,
+        0,
+        it,
+        PendingIntent.FLAG_UPDATE_CURRENT or
+          (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+      )
+    }
+
+    val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.stat_sys_download_done)
+      .setContentTitle("Download complete")
+      .setContentText("$filename saved to Downloads")
+      .setAutoCancel(true)
+      .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+      .apply { if (pendingIntent != null) setContentIntent(pendingIntent) }
+      .build()
+
+    manager.notify(filename.hashCode(), notification)
   }
 }
