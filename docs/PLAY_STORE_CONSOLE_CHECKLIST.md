@@ -19,7 +19,7 @@ This section tracks features that may affect the Android manifest or Play Consol
 | Feature | Current implementation / evidence | Android permission or access | Play Console action | Status |
 |---|---|---|---|---|
 | Pick a customer's phone contact | `expo-contacts` is a mobile dependency (`^58.0.12`). The app has a contact-selection feature. | Expected runtime contact access: `READ_CONTACTS`. Confirm the exact permission in the generated production manifest and runtime flow. | Declare contact access if requested by the final app. Explain that access is used only when the user chooses to pick a customer contact. | Verify generated manifest and permission prompt |
-| Download wash exports (PDF, TXT, CSV) | `expo-file-system` (`~58.0.18`) is used with Android Storage Access Framework. Android opens a folder-selection permission flow and writes the chosen export to that folder. | User-selected folder access via Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE`); this should not require broad all-files or legacy external-storage permission. Verify final manifest. | No broad storage permission declaration should be necessary if the implementation remains SAF-based. Do not request `MANAGE_EXTERNAL_STORAGE` for this feature. | Implemented; device-test and manifest verification pending |
+| Download wash exports (PDF, TXT, CSV) | Android uses a local Expo native module backed by Android MediaStore to save directly into the public Downloads collection. | MediaStore Downloads API (Android 10+); no folder picker and no broad storage permission. | No broad storage permission declaration should be necessary. Do not request `MANAGE_EXTERNAL_STORAGE` for this feature. | Implemented in code; native build and device-test pending |
 | Generate PDF | `expo-print` creates a temporary PDF file, then the file is copied to the user-selected folder. | No special Play Console permission expected beyond the selected-folder flow. | No separate declaration expected. | Verify on production build |
 | Share receipt | React Native share sheet is used for receipt sharing. | Android sharesheet / system handler; normally no broad storage permission. | No special declaration expected. | Existing feature; verify after release build |
 
@@ -168,7 +168,7 @@ Add a row whenever a feature changes permissions, data collection, account acces
 | Date | Feature / dependency change | Possible Play Console impact | Follow-up |
 |---|---|---|---|
 | 2026-12-28 | Added / included `expo-contacts` for choosing a customer's phone contact | Contact permission and Data Safety / privacy-policy disclosure may be affected | Verify generated manifest, permission prompt, and exact contact data flow |
-| 2026-12-28 | Added `expo-file-system` and changed wash PDF/TXT/CSV export to save through Android Storage Access Framework | User-selected folder access; avoid broad storage permission | Verify final manifest and test folder picker / saved files on Android |
+| 2026-12-28 | Added `expo-file-system` and direct Android Downloads saving through MediaStore (local Expo native module) | Public Downloads write via MediaStore; no folder picker or broad storage permission | Build native app and verify PDF/TXT/CSV appear in Downloads on Android 10+ |
 
 ---
 
