@@ -24,6 +24,7 @@ type Props = {
   onPress: () => void;
   onComplete?: () => void;
   completeDisabled?: boolean;
+  onDelete?: () => void;
   variant?: 'history' | 'compact';
 };
 
@@ -47,7 +48,7 @@ function formatWashDate(value: string) {
   return day + ' · ' + date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 }
 
-export default function WashCard({ wash, paidAmount, colors, vehicleEmoji, onPress, onComplete, completeDisabled, variant = 'history' }: Props) {
+export default function WashCard({ wash, paidAmount, colors, vehicleEmoji, onPress, onComplete, completeDisabled, onDelete, variant = 'history' }: Props) {
   const price = Number(wash.price) || 0;
   const paid = Math.max(0, paidAmount);
   const due = Math.max(price - paid, 0);
@@ -133,10 +134,15 @@ export default function WashCard({ wash, paidAmount, colors, vehicleEmoji, onPre
           </>
         )}
       </Pressable>
-      {onComplete ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Mark wash W-${String(wash.wash_number).padStart(4, '0')} as completed`} disabled={completeDisabled} onPress={onComplete} style={[styles.completeButton, { backgroundColor: colors.primary, opacity: completeDisabled ? 0.55 : 1 }]}>
-          <Text style={[styles.completeButtonText, { color: colors.onPrimary }]}>✓  Mark completed</Text>
-        </Pressable>
+      {(onComplete || onDelete) ? (
+        <View style={styles.cardActions}>
+          {onDelete ? <Pressable accessibilityRole="button" accessibilityLabel={`Move wash W-${String(wash.wash_number).padStart(4, '0')} to Recycle Bin`} hitSlop={8} onPress={onDelete} style={[styles.deleteButton, { backgroundColor: colors.background, borderColor: colors.border }]}>
+            <SymbolView name={{ ios: 'trash', android: 'delete', web: 'trash' }} size={16} tintColor={colors.danger} />
+          </Pressable> : null}
+          {onComplete ? <Pressable accessibilityRole="button" accessibilityLabel={`Mark wash W-${String(wash.wash_number).padStart(4, '0')} as completed`} disabled={completeDisabled} onPress={onComplete} style={[styles.completeButton, { backgroundColor: colors.primary, opacity: completeDisabled ? 0.55 : 1 }]}>
+            <Text style={[styles.completeButtonText, { color: colors.onPrimary }]}>✓  Mark completed</Text>
+          </Pressable> : null}
+        </View>
       ) : null}
     </View>
   );
@@ -189,6 +195,8 @@ const styles = StyleSheet.create({
   compactPayment: { fontSize: 9, fontWeight: '900' },
   compactStatus: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 5, alignSelf: 'flex-start' },
   compactStatusText: { fontSize: 8, fontWeight: '900' },
+  cardActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
+  deleteButton: { width: 32, height: 32, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   completeButton: { alignSelf: 'flex-end', borderRadius: 8, paddingHorizontal: 11, paddingVertical: 7, alignItems: 'center', justifyContent: 'center' },
   completeButtonText: { fontSize: 11, fontWeight: '900' },
 });
