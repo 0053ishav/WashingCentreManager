@@ -361,6 +361,7 @@ export default function WashDetailsScreen() {
       if (price + 0.001 < paidTotal) throw new Error('Wash amount cannot be lower than payments already recorded.');
 
       let nextCustomerId = editCustomerMode === 'walk-in' ? null : editCustomerId;
+      if (editCustomerMode === 'existing' && !nextCustomerId) throw new Error('Select an existing customer.');
       if (editCustomerMode === 'new') {
         const name = editNewCustomerName.trim();
         if (!name) throw new Error('Enter a customer name.');
@@ -978,7 +979,7 @@ export default function WashDetailsScreen() {
                     style={[styles.editChoice, { backgroundColor: editCustomerMode === 'existing' ? colors.primary : colors.surface, borderColor: colors.border }]}>
                     <Text style={{ color: editCustomerMode === 'existing' ? colors.onPrimary : colors.text, fontWeight: '700' }}>Existing customer</Text>
                   </Pressable>
-                  <Pressable onPress={() => { setEditCustomerMode('new'); setEditCustomerDropdownOpen(false); setEditNewCustomerName(''); setEditNewCustomerPhone(''); }}
+                  <Pressable onPress={() => { setEditCustomerMode('new'); setEditCustomerId(null); setEditCustomerDropdownOpen(false); setEditNewCustomerName(''); setEditNewCustomerPhone(''); }}
                     style={[styles.editChoice, { backgroundColor: editCustomerMode === 'new' ? colors.primary : colors.surface, borderColor: colors.border }]}>
                     <Text style={{ color: editCustomerMode === 'new' ? colors.onPrimary : colors.text, fontWeight: '700' }}>New customer</Text>
                   </Pressable>
@@ -995,6 +996,7 @@ export default function WashDetailsScreen() {
                     </Pressable>)}
                   </View>
                 </> : null}
+                {editCustomerMode === 'existing' && !editCustomerDropdownOpen && editCustomerId ? <Text style={[styles.muted, { color: colors.mutedText }]}>{'Selected: ' + ((editCustomersQuery.data ?? []).find(customer => customer.id === editCustomerId)?.name ?? 'Saved customer')}</Text> : null}
                 {editCustomerMode === 'new' ? <>
                   <TextInput value={editNewCustomerName} onChangeText={setEditNewCustomerName} placeholder="Customer name *" placeholderTextColor={colors.mutedText}
                     style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
@@ -1046,14 +1048,6 @@ export default function WashDetailsScreen() {
                     <Text style={{ color: editCategory === category ? colors.onPrimary : colors.text, fontWeight: '700' }}>{label(category)}</Text>
                   </Pressable>)}
                 </View>
-
-                <Pressable onPress={() => setEditVehicleDetailsExpanded(value => !value)} style={[styles.editDetailsToggle, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                  <Text style={[styles.fieldLabel, { color: colors.text, flex: 1 }]}>Vehicle details (optional)</Text>
-                  <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 18 }}>{editVehicleDetailsExpanded ? '−' : '+'}</Text>
-                </Pressable>
-                {editVehicleDetailsExpanded ? <TextInput value={editRegistration} onChangeText={value => { setEditRegistration(value); if (value.trim()) setEditVehicleId(null); }}
-                  autoCapitalize="characters" placeholder="Registration number (e.g. HR06AB1234)" placeholderTextColor={colors.mutedText}
-                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} /> : null}
 
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>2. Select service</Text>
                 {editServicesQuery.isPending ? <ActivityIndicator color={colors.primary} /> : null}
