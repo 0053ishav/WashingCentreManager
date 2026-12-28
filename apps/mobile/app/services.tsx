@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -338,7 +339,7 @@ export default function ServicesScreen() {
                     <Text style={{ color: selected ? colors.onPrimary : colors.text, fontWeight: '700', fontSize: 12 }}>{categoryLabel(item)}</Text>
                   </Pressable>
                   <Pressable accessibilityRole="button" accessibilityLabel={'Choose icon for ' + categoryLabel(item)} onPress={() => openVehicleIconPicker(item)} style={[styles.categoryIconEdit, { borderColor: selected ? colors.onPrimary : colors.border }]}>
-                    <Text style={{ color: selected ? colors.onPrimary : colors.primary, fontWeight: '800' }}>✎</Text>
+                    <SymbolView name={{ ios: 'pencil', android: 'edit' }} size={14} tintColor={selected ? colors.onPrimary : colors.primary} />
                   </Pressable>
                 </View>
               );
@@ -506,7 +507,7 @@ export default function ServicesScreen() {
                     }}
                     style={[styles.iconActionButton, { backgroundColor: colors.background, borderColor: colors.border }]}
                   >
-                    <Text style={[styles.iconActionText, { color: colors.primary }]}>✎</Text>
+                    <SymbolView name={{ ios: 'pencil', android: 'edit' }} size={16} tintColor={colors.primary} />
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -515,7 +516,7 @@ export default function ServicesScreen() {
                     onPress={() => archive.mutate(service.id)}
                     style={[styles.iconActionButton, { backgroundColor: colors.background, borderColor: colors.border, opacity: archive.isPending ? 0.5 : 1 }]}
                   >
-                    <Text style={[styles.iconActionText, { color: colors.danger }]}>🗑</Text>
+                    <SymbolView name={{ ios: 'trash', android: 'delete' }} size={16} tintColor={colors.danger} />
                   </Pressable>
                 </View>
               </View>
@@ -564,7 +565,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '800' },
   input: { minHeight: 46, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 15 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choice: { minWidth: 82, paddingHorizontal: 12, borderWidth: 1, borderRadius: 9, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
+  choice: { minWidth: 68, paddingHorizontal: 9, borderWidth: 1, borderRadius: 8, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
   iconModalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.58)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   iconModal: { width: '100%', maxWidth: 420, maxHeight: '82%', borderRadius: 13, borderWidth: 1, padding: 18, gap: 14 },
   modalTitle: { fontSize: 18, fontWeight: '800' },
@@ -583,16 +584,16 @@ const styles = StyleSheet.create({
   iconPreview: { minHeight: 50, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
   iconPreviewEmoji: { fontSize: 24 },
   categoryChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  categoryChoice: { borderWidth: 1, borderRadius: 9, flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 5, minHeight: 42 },
-  categorySelect: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5 },
-  categoryIconEdit: { marginLeft: 7, borderLeftWidth: 1, paddingLeft: 7, paddingVertical: 4 },
+  categoryChoice: { borderWidth: 1, borderRadius: 8, flexDirection: 'row', alignItems: 'center', paddingLeft: 7, paddingRight: 4, minHeight: 34 },
+  categorySelect: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 3 },
+  categoryIconEdit: { marginLeft: 5, borderLeftWidth: 1, paddingLeft: 6, paddingVertical: 3, minWidth: 22, alignItems: 'center' },
   iconPickerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   serviceContent: { flex: 1, minWidth: 0, gap: 7 },
   serviceActionColumn: { alignItems: 'center', justifyContent: 'center', gap: 7, paddingLeft: 2 },
   serviceMeta: { gap: 7 },
   serviceChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  categoryChip: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 4 },
-  categoryChipText: { fontSize: 10, fontWeight: '700' },
+  categoryChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 3 },
+  categoryChipText: { fontSize: 9, fontWeight: '700' },
   carOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
   compactOption: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   compactOptionLabel: { fontSize: 10, fontWeight: '600' },
@@ -600,6 +601,6 @@ const styles = StyleSheet.create({
   colorOptionValue: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 },
   colorToken: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   colorDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1 },
-  iconActionButton: { width: 34, height: 34, borderWidth: 1, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  iconActionButton: { width: 32, height: 32, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   iconActionText: { fontSize: 20, fontWeight: '800', lineHeight: 23 },
 });
