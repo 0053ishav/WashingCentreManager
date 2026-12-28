@@ -215,7 +215,7 @@ export default function NewWashScreen() {
             value={registrationNumber}
             onChangeText={(value) => { setRegistrationNumber(value.toUpperCase()); if (value.trim()) setVehicleId(null); }}
             autoCapitalize="characters"
-            placeholder="VEHICLE NUMBER"
+            placeholder="HR05 AB 1234"
             placeholderTextColor="#858B95"
             accessibilityLabel="Vehicle registration number"
             style={styles.plateInput}
