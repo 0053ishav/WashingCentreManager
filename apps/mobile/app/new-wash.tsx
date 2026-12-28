@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
-import { defaultVehicleIcon, getIconEmoji } from '@/constants/icons';
+import { ICON_OPTIONS, defaultVehicleIcon, getIconEmoji } from '@/constants/icons';
 import { ContactPicker } from '@/components/ContactPicker';
 
 type Service = {
@@ -65,6 +65,7 @@ export default function NewWashScreen() {
   const [contactPickerVisible, setContactPickerVisible] = useState(false);
   const [inlineSaving, setInlineSaving] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [newCategoryIcon, setNewCategoryIcon] = useState('car-front');
   const [showAddCategoryForm, setShowAddCategoryForm] = useState(false);
   const [addingCategory, setAddingCategory] = useState(false);
 
@@ -280,13 +281,14 @@ export default function NewWashScreen() {
       const { error } = await supabase.from('workspace_vehicle_categories').insert({
         workspace_id: workspaceId,
         category_key: categoryKey,
-        icon_key: 'car-front',
+        icon_key: newCategoryIcon,
       });
       if (error) throw error;
       setCategory(categoryKey);
       setVehicleId(null);
       setServiceId(null);
       setNewCategoryName('');
+      setNewCategoryIcon('car-front');
       setShowAddCategoryForm(false);
       setErrorMessage(null);
       await queryClient.invalidateQueries({ queryKey: ['workspace-vehicle-categories', workspaceId] });
@@ -473,25 +475,46 @@ export default function NewWashScreen() {
           ) : null}
         </View>
         {activeMembership?.role === 'owner' && showAddCategoryForm ? (
-          <View style={styles.addCategoryRow}>
-            <TextInput
-              value={newCategoryName}
-              onChangeText={setNewCategoryName}
-              placeholder="New category name"
-              placeholderTextColor={colors.mutedText}
-              editable={!addingCategory}
-              returnKeyType="done"
-              onSubmitEditing={() => void addCategory()}
-              style={[styles.categoryInput, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]}
-            />
-            <Pressable
-              accessibilityRole="button"
-              disabled={addingCategory || !newCategoryName.trim()}
-              onPress={() => void addCategory()}
-              style={[styles.addCategoryButton, { backgroundColor: colors.primary, opacity: addingCategory || !newCategoryName.trim() ? 0.55 : 1 }]}
-            >
-              {addingCategory ? <ActivityIndicator color={colors.onPrimary} size="small" /> : <Text style={{ color: colors.onPrimary, fontSize: 12, fontWeight: '800' }}>Add</Text>}
-            </Pressable>
+          <View style={styles.addCategoryForm}>
+            <View style={styles.addCategoryRow}>
+              <TextInput
+                value={newCategoryName}
+                onChangeText={setNewCategoryName}
+                placeholder="New category name"
+                placeholderTextColor={colors.mutedText}
+                editable={!addingCategory}
+                returnKeyType="done"
+                onSubmitEditing={() => void addCategory()}
+                style={[styles.categoryInput, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]}
+              />
+              <Pressable
+                accessibilityRole="button"
+                disabled={addingCategory || !newCategoryName.trim()}
+                onPress={() => void addCategory()}
+                style={[styles.addCategoryButton, { backgroundColor: colors.primary, opacity: addingCategory || !newCategoryName.trim() ? 0.55 : 1 }]}
+              >
+                {addingCategory ? <ActivityIndicator color={colors.onPrimary} size="small" /> : <Text style={{ color: colors.onPrimary, fontSize: 12, fontWeight: '800' }}>Add</Text>}
+              </Pressable>
+            </View>
+            <Text style={[styles.subtitle, { color: colors.mutedText }]}>Choose an icon</Text>
+            <View style={styles.categoryIconChoices}>
+              {ICON_OPTIONS.filter(option => option.group === 'Vehicles').map(option => {
+                const selected = newCategoryIcon === option.key;
+                return (
+                  <Pressable
+                    key={option.key}
+                    accessibilityRole="radio"
+                    accessibilityLabel={option.label}
+                    accessibilityState={{ checked: selected }}
+                    disabled={addingCategory}
+                    onPress={() => setNewCategoryIcon(option.key)}
+                    style={[styles.categoryIconChoice, { backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border }]}
+                  >
+                    <Text style={{ fontSize: 18 }}>{option.emoji}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
         ) : null}
 
@@ -666,7 +689,10 @@ const styles = StyleSheet.create({
   categoryChoice: { minHeight: 36, borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
   category: { minHeight: 30, borderWidth: 1, borderRadius: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 5 },
   addCategoryChoice: { width: 30, height: 30, borderWidth: 1, borderStyle: 'dashed', borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  addCategoryForm: { gap: 8 },
   addCategoryRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  categoryIconChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  categoryIconChoice: { width: 36, height: 36, borderWidth: 1, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   categoryInput: { flex: 1, minHeight: 42, borderWidth: 1, borderRadius: 9, paddingHorizontal: 11, fontSize: 13 },
   addCategoryButton: { minWidth: 64, minHeight: 42, borderRadius: 9, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   plateCard: { height: 76, borderWidth: 1.5, borderColor: '#172033', borderRadius: 13, overflow: 'hidden', flexDirection: 'row', backgroundColor: '#FFFFFF', marginBottom: 2 },
