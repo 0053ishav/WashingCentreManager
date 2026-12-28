@@ -7,6 +7,7 @@ import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pre
 import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
+import { ContactPicker } from '@/components/ContactPicker';
 
 type Customer = {
   id: string;
@@ -29,6 +30,7 @@ export default function CustomersScreen() {
 
   const [search, setSearch] = useState('');
   const [modalVisible, setModalVisible] = useState(false);
+  const [contactPickerVisible, setContactPickerVisible] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -310,6 +312,15 @@ export default function CustomersScreen() {
                   style={[styles.input, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]}
                 />
               </View>
+              {!editing ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setContactPickerVisible(true)}
+                  style={[styles.contactButton, { backgroundColor: colors.background, borderColor: colors.border }]}
+                >
+                  <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>Select from phone contacts</Text>
+                </Pressable>
+              ) : null}
               <View style={styles.field}>
                 <Text style={[styles.label, { color: colors.text }]}>Notes (optional)</Text>
                 <TextInput
@@ -334,6 +345,15 @@ export default function CustomersScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <ContactPicker
+        visible={contactPickerVisible}
+        onClose={() => setContactPickerVisible(false)}
+        onSelect={({ name: contactName, phone: contactPhone }) => {
+          setName(contactName);
+          setPhone(contactPhone);
+        }}
+      />
 
       <Modal visible={Boolean(dialog)} transparent animationType="fade" onRequestClose={() => { if (!dialogBusy) setDialog(null); }}>
         <View style={styles.dialogBackdrop}>
@@ -381,6 +401,7 @@ const styles = StyleSheet.create({
   modalHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   modalTitle: { fontSize: 19, fontWeight: '800' },
   field: { gap: 7 },
+  contactButton: { minHeight: 40, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   label: { fontSize: 13, fontWeight: '800' },
   input: { minHeight: 48, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, fontSize: 15 },
   notesInput: { minHeight: 90, paddingTop: 12, textAlignVertical: 'top' },
