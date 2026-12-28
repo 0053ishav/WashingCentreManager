@@ -46,7 +46,7 @@ type Vehicle = {
   id: string;
   vehicle_number: number;
   registration_number: string | null;
-  vehicle_type: string | null;
+  vehicle_category: string | null;
   make_model: string | null;
   customer_id: string | null;
 };
@@ -228,7 +228,7 @@ export default function WashDetailsScreen() {
           .eq('workspace_id', workspaceId!)
           .maybeSingle();
         if (error) throw error;
-        vehicle = data as unknown as Vehicle | null;
+        vehicle = data as Vehicle | null;
       }
 
       const customerId = washData.customer_id ?? vehicle?.customer_id ?? null;
@@ -398,7 +398,7 @@ export default function WashDetailsScreen() {
     if (!details?.vehicle) return;
     setVehicleRegistration(details.vehicle.registration_number ?? '');
     setVehicleModel(details.vehicle.make_model ?? '');
-    setVehicleCategory(details.wash.vehicle_category ?? 'car');
+    setVehicleCategory(details.vehicle.vehicle_category ?? details.wash.vehicle_category ?? 'car');
     setVehicleError(null);
     setEditingVehicle(true);
   };
@@ -779,7 +779,7 @@ export default function WashDetailsScreen() {
               <InfoLine label="Vehicle category" value={label(details.wash.vehicle_category)} colors={colors} />
               <InfoLine label="Vehicle number" value={details.vehicle ? "V-" + String(details.vehicle.vehicle_number).padStart(4, "0") : "Not linked"} colors={colors} />
               <InfoLine label="Registration" value={details.vehicle?.registration_number || 'Not registered'} colors={colors} />
-              <InfoLine label="Vehicle" value={details.vehicle?.make_model || details.vehicle?.vehicle_type || 'Not added'} colors={colors} />
+              <InfoLine label="Vehicle" value={details.vehicle?.make_model || 'Not added'} colors={colors} />
               {canManage && details.customer ? <View style={styles.sectionHeader}>
                 <Text style={[styles.muted, { color: colors.mutedText }]}>Saved customer details</Text>
                 <Pressable onPress={openEditCustomer}><Text style={{ color: colors.primary, fontWeight: '800', fontSize: 12 }}>Edit customer</Text></Pressable>
@@ -989,7 +989,7 @@ export default function WashDetailsScreen() {
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
             <Text style={[styles.fieldLabel, { color: colors.text }]}>Vehicle category</Text>
             <View style={styles.editChoiceRow}>
-              {[...new Set(['car', 'bike', 'other', details?.wash.vehicle_category ?? 'car'])].map(category => <Pressable key={category} onPress={() => setVehicleCategory(category)}
+              {[...new Set(['car', 'bike', 'other', ...Object.keys(categoryIcons), details?.vehicle?.vehicle_category ?? 'car'])].map(category => <Pressable key={category} onPress={() => setVehicleCategory(category)}
                 style={[styles.editChoice, { backgroundColor: vehicleCategory === category ? colors.primary : colors.background, borderColor: colors.border }]}>
                 <Text style={{ color: vehicleCategory === category ? colors.onPrimary : colors.text, fontWeight: '700' }}>{label(category)}</Text>
               </Pressable>)}
