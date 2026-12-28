@@ -40,71 +40,71 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"test-secondary-owner","role":"authenticated"}', true);
 
 select extensions.lives_ok(
-  $$select public.update_workspace_member_role(
-    current_setting('test.membership_viewer')::uuid,
-    'manager'
-  )$$,
+  'select public.update_workspace_member_role(
+    current_setting(''test.membership_viewer'')::uuid,
+    ''manager''
+  )',
   'Secondary owner can promote a viewer to manager'
 );
 
 select extensions.lives_ok(
-  $$select public.update_workspace_member_role(
-    current_setting('test.membership_manager')::uuid,
-    'viewer'
-  )$$,
+  'select public.update_workspace_member_role(
+    current_setting(''test.membership_manager'')::uuid,
+    ''viewer''
+  )',
   'Secondary owner can demote a manager to viewer'
 );
 
 select extensions.lives_ok(
-  $$select public.remove_workspace_member(
-    current_setting('test.membership_removable_viewer')::uuid
-  )$$,
+  'select public.remove_workspace_member(
+    current_setting(''test.membership_removable_viewer'')::uuid
+  )',
   'Secondary owner can remove an ordinary member'
 );
 
 select extensions.throws_ok(
-  $$select public.update_workspace_member_role(
-    current_setting('test.membership_manager')::uuid,
-    'owner'
-  )$$,
+  'select public.update_workspace_member_role(
+    current_setting(''test.membership_manager'')::uuid,
+    ''owner''
+  )',
   '42501',
   null,
   'Secondary owner cannot promote a member to owner'
 );
 
 select extensions.throws_ok(
-  $$select public.update_workspace_member_role(
-    current_setting('test.membership_secondary_remove')::uuid,
-    'manager'
-  )$$,
+  'select public.update_workspace_member_role(
+    current_setting(''test.membership_secondary_remove'')::uuid,
+    ''manager''
+  )',
   '42501',
   null,
   'Secondary owner cannot demote another owner'
 );
 
 select extensions.throws_ok(
-  $$select public.remove_workspace_member(
-    current_setting('test.membership_secondary_remove')::uuid
-  )$$,
+  'select public.remove_workspace_member(
+    current_setting(''test.membership_secondary_remove'')::uuid
+  )',
   '42501',
   null,
   'Secondary owner cannot remove another owner'
 );
 
 select extensions.throws_ok(
-  $$select public.update_workspace_member_role(
-    current_setting('test.membership_primary')::uuid,
-    'manager'
-  )$$,
+  'select public.update_workspace_member_role(
+    current_setting(''test.membership_primary'')::uuid,
+    ''manager''
+  )',
   '42501',
   null,
   'Secondary owner cannot demote the primary owner'
 );
 
 select extensions.throws_ok(
-  $$select public.remove_workspace_member(
-    current_setting('test.membership_primary')::uuid
-  )$$,
+  'select public.remove_workspace_member(
+    current_setting(''test.membership_primary'')::uuid
+  )',
   '42501',
   null,
   'Secondary owner cannot remove the primary owner'
@@ -113,70 +113,70 @@ select extensions.throws_ok(
 select set_config('request.jwt.claims', '{"sub":"test-manager-actor","role":"authenticated"}', true);
 
 select extensions.throws_ok(
-  $$select public.update_workspace_member_role(
-    current_setting('test.membership_viewer')::uuid,
-    'manager'
-  )$$,
+  'select public.update_workspace_member_role(
+    current_setting(''test.membership_viewer'')::uuid,
+    ''manager''
+  )',
   '42501',
   null,
   'Manager cannot change member roles'
 );
 
 select extensions.throws_ok(
-  $$select public.remove_workspace_member(
-    current_setting('test.membership_manager_removable_viewer')::uuid
+  'select public.remove_workspace_member(
+    current_setting(''test.membership_manager_removable_viewer'')::uuid
   )$,
-  '42501',
+  ''42501'',
   null,
-  'Manager cannot remove members'
+  ''Manager cannot remove members''
 );
 
-select set_config('request.jwt.claims', '{"sub":"test-primary-owner","role":"authenticated"}', true);
+select set_config(''request.jwt.claims'', ''{"sub":"test-primary-owner","role":"authenticated"}'', true);
 
 select extensions.lives_ok(
-  $$select public.update_workspace_member_role(
+  'select public.update_workspace_member_role(
     current_setting('test.membership_manager')::uuid,
     'owner'
-  )$$,
-  'Primary owner can promote a manager to owner'
+  )',
+  ''Primary owner can promote a manager to owner''
 );
 
 select extensions.lives_ok(
-  $$select public.update_workspace_member_role(
+  'select public.update_workspace_member_role(
     current_setting('test.membership_secondary')::uuid,
     'manager'
-  )$$,
-  'Primary owner can demote a secondary owner'
+  )',
+  ''Primary owner can demote a secondary owner''
 );
 
 select extensions.lives_ok(
-  $$select public.remove_workspace_member(
+  'select public.remove_workspace_member(
     current_setting('test.membership_secondary_remove')::uuid
-  )$$,
-  'Primary owner can remove a secondary owner'
+  )',
+  ''Primary owner can remove a secondary owner''
 );
 
 select extensions.throws_ok(
-  $$select public.update_workspace_member_role(
+  'select public.update_workspace_member_role(
     current_setting('test.membership_primary')::uuid,
     'manager'
-  )$$,
-  '42501',
+  )',
+  ''42501'',
   null,
-  'Primary owner cannot demote themselves'
+  ''Primary owner cannot demote themselves''
 );
 
 select extensions.throws_ok(
-  $$select public.remove_workspace_member(
+  'select public.remove_workspace_member(
     current_setting('test.membership_primary')::uuid
-  )$$,
-  '42501',
+  )',
+  ''42501'',
   null,
-  'Primary owner cannot remove themselves'
+  ''Primary owner cannot remove themselves''
 );
 
 select extensions.throws_ok(
-  $$select public.update_workspace_member_role(
+  'select public.update_workspace_member_role(
     current_setting('test.membership_viewer')::uuid,
     'not-a-role'
   )$$,
