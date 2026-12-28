@@ -40,7 +40,7 @@ class DirectDownloadsModule : Module() {
       }
     }
 
-    AsyncFunction("saveToDownloads") { filename: String, mimeType: String, content: String, isBase64: Boolean, showNotification: Boolean ->
+    AsyncFunction("saveToDownloads") { filename: String, mimeType: String, content: String, isBase64: Boolean, showNotification: Boolean = true ->
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
         throw IllegalStateException("Direct Downloads requires Android 10 or newer.")
       }
