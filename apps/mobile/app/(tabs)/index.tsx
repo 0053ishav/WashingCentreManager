@@ -17,6 +17,7 @@ import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
 import { defaultVehicleIcon, getIconEmoji } from '@/constants/icons';
+import WashCard from '@/components/WashCard';
 import CompleteWashModal, { type CompletionPaymentMethod } from '@/components/CompleteWashModal';
 
 type Wash = {
@@ -90,6 +91,7 @@ export default function HomeScreen() {
           .from('wash_records')
           .select('id, wash_number, service_name, price, status, created_at, vehicle_category, vehicle_id, customer_id')
           .eq('workspace_id', workspaceId!)
+          .is('deleted_at', null)
           .gte('created_at', startIso)
           .lt('created_at', endIso)
           .order('created_at', { ascending: false }),
@@ -369,35 +371,17 @@ export default function HomeScreen() {
               </View>
             ) : (
               washes.slice(0, 5).map((wash) => (
-                <View key={wash.id} style={[styles.washRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Open wash details for ${wash.service_name}`}
-                    onPress={() => router.push({ pathname: '/wash/[id]', params: { id: wash.id } })}
-                    style={styles.washCardContent}
-                  >
-                    <View style={[styles.vehicleIcon, { backgroundColor: colors.background, borderColor: colors.border }]}>
-                      <Text style={styles.vehicleEmoji}>{getIconEmoji(categoryIcons[wash.vehicle_category ?? ''] ?? defaultVehicleIcon(wash.vehicle_category ?? ''))}</Text>
-                    </View>
-                    <View style={styles.washDetails}>
-                      <Text style={[styles.washMeta, { color: colors.primary, fontWeight: '800' }]}>{'W-' + String(wash.wash_number).padStart(4, '0')}</Text>
-                      <Text numberOfLines={1} style={[styles.washName, { color: colors.text }]}>{wash.service_name}</Text>
-                      <Text style={[styles.washMeta, { color: colors.mutedText }]}>
-                        {[wash.customer_number ? 'C-' + String(wash.customer_number).padStart(4, '0') : null, wash.customer_name, wash.vehicle_number ? 'V-' + String(wash.vehicle_number).padStart(4, '0') : null, wash.registration_number, wash.make_model].filter(Boolean).join(' · ') || (wash.vehicle_category ?? 'Vehicle').replace('_', ' ').toUpperCase()} · {new Date(wash.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </Text>
-                    </View>
-                    <View style={styles.washAmount}>
-                      <Text style={[styles.washName, { color: colors.text }]}>{money(Number(wash.price))}</Text>
-                      <Text style={[styles.washMeta, { color: colors.mutedText }]}>{statusLabel(wash.status)}</Text>
-                      <Text style={[styles.washMeta, { color: (paymentByWash.get(wash.id) ?? 0) >= Number(wash.price) ? '#16A34A' : (paymentByWash.get(wash.id) ?? 0) > 0 ? '#D97706' : colors.danger, fontWeight: '800' }]}>{(paymentByWash.get(wash.id) ?? 0) >= Number(wash.price) ? 'Paid' : (paymentByWash.get(wash.id) ?? 0) > 0 ? 'Partially paid' : 'Unpaid'}</Text>
-                    </View>
-                  </Pressable>
-                  {canManage && wash.status !== 'completed' && wash.status !== 'cancelled' ? (
-                    <Pressable accessibilityRole="button" accessibilityLabel={'Mark ' + wash.service_name + ' as completed'} disabled={completeMutation.isPending} onPress={() => setWashToComplete(wash)} hitSlop={6} style={[styles.completeButton, { backgroundColor: colors.primary, opacity: completeMutation.isPending ? 0.55 : 1 }]}>
-                      <Text style={[styles.completeButtonText, { color: colors.onPrimary }]}>✓</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
+                <WashCard
+                  key={wash.id}
+                  wash={wash}
+                  variant="compact"
+                  paidAmount={paymentByWash.get(wash.id) ?? 0}
+                  colors={colors}
+                  vehicleEmoji={getIconEmoji(categoryIcons[wash.vehicle_category ?? ''] ?? defaultVehicleIcon(wash.vehicle_category ?? ''))}
+                  onPress={() => router.push({ pathname: '/wash/[id]', params: { id: wash.id } })}
+                  onComplete={canManage && wash.status !== 'completed' && wash.status !== 'cancelled' ? () => setWashToComplete(wash) : undefined}
+                  completeDisabled={completeMutation.isPending}
+                />
               ))
             )}
           </>
@@ -479,7 +463,7 @@ const styles = StyleSheet.create({
   empty: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 14, padding: 18, gap: 7 },
   emptyTitle: { fontSize: 14, fontWeight: '700' },
   emptyHint: { fontSize: 12 },
-  loading: { paddingVertical: 24 },
+  loading: { paddingVertical: 24, alignItems: 'center', justifyContent: 'center' },
   errorCard: { borderWidth: 1, borderRadius: 13, padding: 15, gap: 10 },
   errorText: { fontSize: 13, fontWeight: '600' },
   refreshHint: { fontSize: 10, textAlign: 'center', marginTop: -5 },

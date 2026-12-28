@@ -3,7 +3,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { SymbolView } from 'expo-symbols';
 import * as Print from 'expo-print';
-import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system/legacy';
+import DirectDownloads from 'wcm-direct-downloads';
+import { AppAlert, type AppAlertConfig } from '@/components/AppAlert';
 import {
   ActivityIndicator,
   Alert,
@@ -11,6 +13,7 @@ import {
   Linking,
   Modal,
   Pressable,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -24,6 +27,7 @@ import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
 import { defaultVehicleIcon, getIconEmoji } from '@/constants/icons';
+import { normalizeVehicleCategoryKey, useWorkspaceVehicleCategories } from '@/providers/workspace-vehicle-categories';
 
 type WashStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
 type PaymentMethod = 'cash' | 'upi' | 'card' | 'other';
@@ -33,6 +37,7 @@ type Wash = {
   wash_number: number;
   vehicle_id: string | null;
   customer_id: string | null;
+  wash_service_id: string | null;
   service_name: string;
   price: number | string;
   status: WashStatus;
@@ -46,7 +51,7 @@ type Vehicle = {
   id: string;
   vehicle_number: number;
   registration_number: string | null;
-  vehicle_type: string | null;
+  vehicle_category: string | null;
   make_model: string | null;
   customer_id: string | null;
 };
@@ -95,21 +100,17 @@ function escapeHtml(value: string | number | null | undefined) {
 }
 
 async function getAppIconDataUri(): Promise<string> {
+  const asset = Image.resolveAssetSource(require('../../assets/images/icon.png'));
+  if (!asset?.uri) return '';
   try {
-    const asset = Image.resolveAssetSource(require('../../assets/images/icon.png'));
-    if (!asset?.uri) return '';
-    const response = await fetch(asset.uri);
-    if (!response.ok) return '';
-    const blob = await response.blob();
-
-    return await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-      reader.onerror = () => reject(reader.error ?? new Error('Could not read app icon.'));
-      reader.readAsDataURL(blob);
+    const base64 = await FileSystem.readAsStringAsync(asset.uri, {
+      encoding: FileSystem.EncodingType.Base64,
     });
+    return 'data:image/png;base64,' + base64;
   } catch {
-    return '';
+    // Keep a local asset URI fallback so the PDF can still load the bundled icon
+    // when the filesystem cannot read the resolved asset directly.
+    return asset.uri;
   }
 }
 
@@ -127,16 +128,9 @@ export default function WashDetailsScreen() {
   const { colors } = useAppTheme();
   const workspaceId = activeMembership?.workspace_id;
   const canManage = activeMembership?.role !== 'viewer';
-  const categoryIconsQuery = useQuery({
-    queryKey: ['workspace-vehicle-category-icons', workspaceId],
-    enabled: Boolean(workspaceId),
-    queryFn: async () => {
-      const { data, error } = await supabase.from('workspace_vehicle_categories').select('category_key, icon_key').eq('workspace_id', workspaceId!);
-      if (error) throw error;
-      return Object.fromEntries((data ?? []).map((item) => [item.category_key, item.icon_key])) as Record<string, string>;
-    },
-  });
-  const categoryIcons = categoryIconsQuery.data ?? {};
+  const workspaceVehicleCategoriesQuery = useWorkspaceVehicleCategories(supabase, workspaceId);
+  const categoryIcons = workspaceVehicleCategoriesQuery.data?.icons ?? {};
+  const vehicleCategories: string[] = workspaceVehicleCategoriesQuery.data?.values ?? [];
 
   const [paymentExpanded, setPaymentExpanded] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState('');
@@ -147,6 +141,8 @@ export default function WashDetailsScreen() {
   const [reversalReason, setReversalReason] = useState('');
   const [editingWash, setEditingWash] = useState(false);
   const [exportModalVisible, setExportModalVisible] = useState(false);
+  const [appAlert, setAppAlert] = useState<AppAlertConfig | null>(null);
+  const [editServiceId, setEditServiceId] = useState<string | null>(null);
   const [editServiceName, setEditServiceName] = useState('');
   const [editPrice, setEditPrice] = useState('');
   const [editNotes, setEditNotes] = useState('');
@@ -155,12 +151,31 @@ export default function WashDetailsScreen() {
   const [editVehicleId, setEditVehicleId] = useState<string | null>(null);
   const [editCustomerSearch, setEditCustomerSearch] = useState('');
   const [editVehicleSearch, setEditVehicleSearch] = useState('');
+  const [editCustomerMode, setEditCustomerMode] = useState<'walk-in' | 'existing' | 'new'>('walk-in');
+  const [editNewCustomerName, setEditNewCustomerName] = useState('');
+  const [editNewCustomerPhone, setEditNewCustomerPhone] = useState('');
+  const [editCustomerDropdownOpen, setEditCustomerDropdownOpen] = useState(false);
+  const [editVehicleDropdownOpen, setEditVehicleDropdownOpen] = useState(false);
   const [editRegistration, setEditRegistration] = useState('');
   const [editStatus, setEditStatus] = useState<WashStatus>('pending');
   const [editPaymentReceived, setEditPaymentReceived] = useState(false);
   const [editPaymentMethod, setEditPaymentMethod] = useState<PaymentMethod>('cash');
-  const [editVehicleDetailsExpanded, setEditVehicleDetailsExpanded] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [editingVehicle, setEditingVehicle] = useState(false);
+  const [vehicleEditorMode, setVehicleEditorMode] = useState<'edit' | 'existing' | 'new'>('edit');
+  const [selectedExistingVehicleId, setSelectedExistingVehicleId] = useState<string | null>(null);
+  const [existingVehicleSearch, setExistingVehicleSearch] = useState('');
+  const [linkVehicleCustomer, setLinkVehicleCustomer] = useState(true);
+  const [vehicleRegistration, setVehicleRegistration] = useState('');
+  const [vehicleModel, setVehicleModel] = useState('');
+  const [vehicleError, setVehicleError] = useState<string | null>(null);
+  const [editingCustomer, setEditingCustomer] = useState(false);
+  const [customerEditorMode, setCustomerEditorMode] = useState<'edit' | 'existing' | 'new'>('edit');
+  const [selectedExistingCustomerId, setSelectedExistingCustomerId] = useState<string | null>(null);
+  const [existingCustomerSearch, setExistingCustomerSearch] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [customerError, setCustomerError] = useState<string | null>(null);
 
 
   const editServicesQuery = useQuery({
@@ -176,7 +191,7 @@ export default function WashDetailsScreen() {
   });
   const editCustomersQuery = useQuery({
     queryKey: ['customers', workspaceId],
-    enabled: Boolean(workspaceId && editingWash),
+    enabled: Boolean(workspaceId && (editingWash || editingCustomer)),
     queryFn: async () => {
       const { data, error } = await supabase.from('customers')
         .select('id, customer_number, name, phone').eq('workspace_id', workspaceId!)
@@ -187,7 +202,7 @@ export default function WashDetailsScreen() {
   });
   const editVehiclesQuery = useQuery({
     queryKey: ['vehicles', workspaceId],
-    enabled: Boolean(workspaceId && editingWash),
+    enabled: Boolean(workspaceId && (editingWash || editingVehicle)),
     queryFn: async () => {
       const { data, error } = await supabase.from('vehicles')
         .select('id, vehicle_number, registration_number, vehicle_category, make_model, customer_id')
@@ -203,7 +218,7 @@ export default function WashDetailsScreen() {
     queryFn: async () => {
       const { data: washData, error: washError } = await supabase
         .from('wash_records')
-        .select('id, wash_number, vehicle_id, customer_id, service_name, price, status, notes, created_at, completed_at, vehicle_category')
+        .select('id, wash_number, vehicle_id, customer_id, wash_service_id, service_name, price, status, notes, created_at, completed_at, vehicle_category')
         .eq('id', id)
         .eq('workspace_id', workspaceId!)
         .maybeSingle();
@@ -214,7 +229,7 @@ export default function WashDetailsScreen() {
       if (washData.vehicle_id) {
         const { data, error } = await supabase
           .from('vehicles')
-          .select('id, vehicle_number, registration_number, vehicle_type, make_model, customer_id')
+          .select('id, vehicle_number, registration_number, vehicle_category, make_model, customer_id')
           .eq('id', washData.vehicle_id)
           .eq('workspace_id', workspaceId!)
           .maybeSingle();
@@ -222,7 +237,7 @@ export default function WashDetailsScreen() {
         vehicle = data as Vehicle | null;
       }
 
-      const customerId = washData.customer_id ?? vehicle?.customer_id ?? null;
+      const customerId = washData.customer_id ?? null;
       let customer: Customer | null = null;
       if (customerId) {
         const { data, error } = await supabase
@@ -340,24 +355,35 @@ export default function WashDetailsScreen() {
       if (!Number.isFinite(price) || price < 0) throw new Error('Enter a valid wash amount.');
       if (price + 0.001 < paidTotal) throw new Error('Wash amount cannot be lower than payments already recorded.');
 
+      let nextCustomerId = editCustomerMode === 'walk-in' ? null : editCustomerId;
+      if (editCustomerMode === 'existing' && !nextCustomerId) throw new Error('Select an existing customer.');
+      if (editCustomerMode === 'new') {
+        const name = editNewCustomerName.trim();
+        if (!name) throw new Error('Enter a customer name.');
+        const { data: createdCustomer, error: customerError } = await supabase.from('customers').insert({ workspace_id: workspaceId, name, phone: editNewCustomerPhone.trim() || null }).select('id').single();
+        if (customerError) throw customerError;
+        nextCustomerId = createdCustomer.id;
+      }
+
       let nextVehicleId = editVehicleId;
       if (!nextVehicleId && editRegistration.trim()) {
         const { data: createdVehicle, error: vehicleError } = await supabase.from('vehicles').insert({
           workspace_id: workspaceId,
           registration_number: editRegistration.trim().toUpperCase(),
           vehicle_category: editCategory,
-          customer_id: editCustomerId,
+          customer_id: nextCustomerId,
         }).select('id').single();
         if (vehicleError) throw vehicleError;
         nextVehicleId = createdVehicle.id;
       }
 
       const { error } = await supabase.from('wash_records').update({
+        wash_service_id: editServiceId,
         service_name: serviceName,
         price,
         notes: editNotes.trim() || null,
         vehicle_category: editCategory,
-        customer_id: editCustomerId,
+        customer_id: nextCustomerId,
         vehicle_id: nextVehicleId,
         status: editStatus,
         completed_at: editStatus === 'completed' ? (details.wash.completed_at ?? new Date().toISOString()) : null,
@@ -379,11 +405,190 @@ export default function WashDetailsScreen() {
       await Promise.all([
         invalidateWashData(),
         queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['customers', workspaceId] }),
       ]);
     },
     onError: error => setEditError(error instanceof Error ? error.message : 'Could not update wash.'),
   });
 
+
+  const openEditVehicle = () => {
+    if (!details) return;
+    setVehicleRegistration(details.vehicle?.registration_number ?? '');
+    setVehicleModel(details.vehicle?.make_model ?? '');
+    setVehicleError(null);
+    setVehicleEditorMode(details.vehicle ? 'edit' : 'new');
+    setSelectedExistingVehicleId(null);
+    setExistingVehicleSearch('');
+    setLinkVehicleCustomer(true);
+    setEditingVehicle(true);
+  };
+
+
+  const saveVehicleMutation = useMutation({
+    mutationFn: async () => {
+      if (!workspaceId || !id || !details) throw new Error('Wash record is unavailable.');
+      let vehicleId: string | null = null;
+      const nextCategory = details.wash.vehicle_category ?? 'other';
+      let linkedCustomerId = details.customer?.id ?? null;
+
+      if (vehicleEditorMode === 'existing') {
+        if (!selectedExistingVehicleId) throw new Error('Select an existing vehicle.');
+        const selectedVehicle = (editVehiclesQuery.data ?? []).find(vehicle => vehicle.id === selectedExistingVehicleId);
+        if (!selectedVehicle) throw new Error('The selected vehicle is no longer available. Refresh and try again.');
+        vehicleId = selectedVehicle.id;
+        if (linkVehicleCustomer && selectedVehicle.customer_id) linkedCustomerId = selectedVehicle.customer_id;
+      } else if (vehicleEditorMode === 'edit' && details.vehicle?.id) {
+        vehicleId = details.vehicle.id;
+        const { error } = await supabase.from('vehicles').update({
+          registration_number: vehicleRegistration.trim().toUpperCase() || null,
+          make_model: vehicleModel.trim() || null,
+        }).eq('id', vehicleId).eq('workspace_id', workspaceId);
+        if (error) throw error;
+      } else {
+        const { data: createdVehicle, error } = await supabase.from('vehicles').insert({
+          workspace_id: workspaceId,
+          registration_number: vehicleRegistration.trim().toUpperCase() || null,
+          make_model: vehicleModel.trim() || null,
+          vehicle_category: nextCategory,
+          customer_id: details.customer?.id ?? null,
+        }).select('id').single();
+        if (error) throw error;
+        vehicleId = createdVehicle.id;
+      }
+
+      const washUpdate: { vehicle_id: string | null; customer_id?: string | null } = {
+        vehicle_id: vehicleId,
+      };
+      if (vehicleEditorMode === 'existing' && linkVehicleCustomer && linkedCustomerId) washUpdate.customer_id = linkedCustomerId;
+      const { error: washError } = await supabase.from('wash_records').update(washUpdate).eq('id', id).eq('workspace_id', workspaceId);
+      if (washError) throw washError;
+    },
+    onSuccess: async () => {
+      setEditingVehicle(false);
+      setVehicleError(null);
+      await Promise.all([
+        invalidateWashData(),
+        queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['vehicle-history', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['customers', workspaceId] }),
+      ]);
+    },
+    onError: error => setVehicleError(error instanceof Error ? error.message : 'Could not update vehicle.'),
+  });
+
+  const unlinkVehicle = () => {
+    if (!workspaceId || !id || !details?.vehicle) return;
+    Alert.alert(
+      'Unlink vehicle?',
+      'This will remove the vehicle from this wash only. The saved vehicle and its history will remain.',
+      [
+        { text: 'Keep vehicle', style: 'cancel' },
+        {
+          text: 'Unlink',
+          style: 'destructive',
+          onPress: async () => {
+            const { error } = await supabase.from('wash_records').update({ vehicle_id: null })
+              .eq('id', id).eq('workspace_id', workspaceId);
+            if (error) {
+              Alert.alert('Could not unlink vehicle', error.message);
+              return;
+            }
+            await Promise.all([
+              invalidateWashData(),
+              queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] }),
+              queryClient.invalidateQueries({ queryKey: ['vehicle-history', workspaceId] }),
+            ]);
+          },
+        },
+      ],
+    );
+  };
+
+  const openEditCustomer = () => {
+    if (!details) return;
+    setCustomerName(details.customer?.name ?? '');
+    setCustomerPhone(details.customer?.phone ?? '');
+    setCustomerError(null);
+    setCustomerEditorMode(details.customer ? 'edit' : 'new');
+    setSelectedExistingCustomerId(null);
+    setExistingCustomerSearch('');
+    setEditingCustomer(true);
+  };
+
+  const saveCustomerMutation = useMutation({
+    mutationFn: async () => {
+      if (!workspaceId || !id || !details) throw new Error('Wash record is unavailable.');
+      let customerId: string;
+      if (customerEditorMode === 'existing') {
+        if (!selectedExistingCustomerId) throw new Error('Select an existing customer.');
+        const selectedCustomer = (editCustomersQuery.data ?? []).find(customer => customer.id === selectedExistingCustomerId);
+        if (!selectedCustomer) throw new Error('The selected customer is no longer available. Refresh and try again.');
+        customerId = selectedCustomer.id;
+      } else if (customerEditorMode === 'edit' && details.customer?.id) {
+        customerId = details.customer.id;
+        if (!customerName.trim()) throw new Error('Enter the customer name.');
+        const { error } = await supabase.from('customers').update({
+          name: customerName.trim(),
+          phone: customerPhone.trim() || null,
+        }).eq('id', customerId).eq('workspace_id', workspaceId);
+        if (error) throw error;
+      } else {
+        if (!customerName.trim()) throw new Error('Enter the customer name.');
+        const { data: createdCustomer, error } = await supabase.from('customers').insert({
+          workspace_id: workspaceId,
+          name: customerName.trim(),
+          phone: customerPhone.trim() || null,
+        }).select('id').single();
+        if (error) throw error;
+        customerId = createdCustomer.id;
+      }
+
+      const { error: washError } = await supabase.from('wash_records').update({ customer_id: customerId })
+        .eq('id', id).eq('workspace_id', workspaceId);
+      if (washError) throw washError;
+    },
+    onSuccess: async () => {
+      setEditingCustomer(false);
+      setCustomerError(null);
+      await Promise.all([
+        invalidateWashData(),
+        queryClient.invalidateQueries({ queryKey: ['customers', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['customer-history', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['vehicle-history', workspaceId] }),
+      ]);
+    },
+    onError: error => setCustomerError(error instanceof Error ? error.message : 'Could not save customer.'),
+  });
+
+  const unlinkCustomer = () => {
+    if (!workspaceId || !id || !details?.customer) return;
+    Alert.alert(
+      'Unlink customer?',
+      'This will remove the customer from this wash only. The saved customer and their history will remain.',
+      [
+        { text: 'Keep customer', style: 'cancel' },
+        {
+          text: 'Unlink',
+          style: 'destructive',
+          onPress: async () => {
+            const { error } = await supabase.from('wash_records').update({ customer_id: null })
+              .eq('id', id).eq('workspace_id', workspaceId);
+            if (error) {
+              Alert.alert('Could not unlink customer', error.message);
+              return;
+            }
+            await Promise.all([
+              invalidateWashData(),
+              queryClient.invalidateQueries({ queryKey: ['customers', workspaceId] }),
+              queryClient.invalidateQueries({ queryKey: ['customer-history', workspaceId] }),
+            ]);
+          },
+        },
+      ],
+    );
+  };
 
   const receiptText = () => {
     if (!details) return '';
@@ -401,8 +606,58 @@ export default function WashDetailsScreen() {
     ].filter(Boolean).join('\n');
   };
   const shareReceipt = () => { if (details) void Share.share({ title: 'Wash receipt', message: receiptText() }); };
+  const saveExportFile = async (filename: string, content: string, mimeType: string, isBase64 = false) => {
+    if (Platform.OS === 'android') {
+      // Older installed native builds may not expose the permission method.
+      // Never let a missing native method break file downloads.
+      const requestPermission = DirectDownloads.requestNotificationPermission;
+      const supportsPermissionRequest = typeof requestPermission === 'function';
+      const notificationPermission = supportsPermissionRequest
+        ? await requestPermission()
+        : { granted: false, canAskAgain: true };
+
+      // Keep the four-argument native API compatible with already-installed builds.
+      await DirectDownloads.saveToDownloads(filename, mimeType, content, isBase64);
+
+      if (notificationPermission.granted === true || !supportsPermissionRequest) {
+        setAppAlert({
+          title: 'Download complete',
+          message: filename + ' saved to Downloads.',
+          variant: 'success',
+        });
+      } else if (notificationPermission.canAskAgain === false) {
+        setAppAlert({
+          title: 'Enable download notifications',
+          message: 'Android has blocked the notification prompt. Enable notifications for Washing Centre Manager in system settings to receive download alerts.',
+          variant: 'warning',
+          buttons: [
+            { text: 'Not now', style: 'cancel' },
+            { text: 'Open settings', onPress: () => { void Linking.openSettings(); } },
+          ],
+        });
+      } else {
+        setAppAlert({
+          title: 'Download complete',
+          message: filename + ' saved to Downloads. Allow notifications when Android asks so download alerts can appear.',
+          variant: 'success',
+        });
+      }
+      return true;
+    }
+    if (!FileSystem.documentDirectory) throw new Error('A local documents folder is unavailable on this device.');
+    await FileSystem.writeAsStringAsync(FileSystem.documentDirectory + filename, content, {
+      encoding: isBase64 ? FileSystem.EncodingType.Base64 : FileSystem.EncodingType.UTF8,
+    });
+    setAppAlert({ title: 'File saved', message: filename + ' saved to app documents.', variant: 'success' });
+    return true;
+  };
   const exportWash = async (format: 'txt' | 'csv' | 'pdf') => {
     if (!details) return;
+    const washNumber = 'W-' + String(details.wash.wash_number).padStart(4, '0');
+    const now = new Date();
+    const stamp = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-') + '_' + [String(now.getHours()).padStart(2, '0'), String(now.getMinutes()).padStart(2, '0'), String(now.getSeconds()).padStart(2, '0')].join('-');
+    const filename = 'wash-' + washNumber + '-' + stamp + '.' + format;
+    try {
     if (format === 'pdf') {
       const appIconDataUri = await getAppIconDataUri();
       const paymentRows = payments.length
@@ -422,7 +677,7 @@ export default function WashDetailsScreen() {
   body { font-family: Arial, Helvetica, sans-serif; color: #172033; font-size: 11px; line-height: 1.5; }
   .top { display:flex; justify-content:space-between; align-items:center; border-bottom:3px solid #1677e8; padding-bottom:16px; margin-bottom:20px; }
   .brand { display:flex; align-items:center; gap:12px; }
-  .app-icon { width:48px; height:48px; object-fit:contain; border-radius:10px; }
+  .app-icon { width:56px; height:56px; object-fit:contain; border-radius:10px; }
   h1 { margin:0; font-size:24px; letter-spacing:.4px; }
   .eyebrow { color:#667085; font-size:9px; font-weight:bold; letter-spacing:1.6px; margin-bottom:5px; }
   .date { color:#667085; text-align:right; font-size:10px; }
@@ -452,7 +707,7 @@ export default function WashDetailsScreen() {
     <div class="item"><div class="label">Phone</div><div class="value">${escapeHtml(details.customer?.phone ?? '—')}</div></div>
     <div class="item"><div class="label">Vehicle number</div><div class="value">${details.vehicle ? 'V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : '—'}</div></div>
     <div class="item"><div class="label">Vehicle registration</div><div class="value">${escapeHtml(details.vehicle?.registration_number ?? '—')}</div></div>
-    <div class="item"><div class="label">Vehicle</div><div class="value">${escapeHtml(details.vehicle?.make_model || details.vehicle?.vehicle_type || label(details.wash.vehicle_category))}</div></div>
+    <div class="item"><div class="label">Vehicle</div><div class="value">${escapeHtml(details.vehicle?.make_model || label(details.vehicle?.vehicle_category ?? details.wash.vehicle_category))}</div></div>
   </div>
   <h2>Wash details</h2>
   <div class="grid">
@@ -469,26 +724,21 @@ export default function WashDetailsScreen() {
   ${details.wash.notes ? '<h2>Notes</h2><div class="notes">' + escapeHtml(details.wash.notes) + '</div>' : ''}
   <footer>Generated by Washing Centre Manager · Wash No.: W-${String(details.wash.wash_number).padStart(4, '0')} · Record ID: ${escapeHtml(details.wash.id)}</footer>
 </body></html>`;
-      try {
-        const file = await Print.printToFileAsync({ html, width: 595, height: 842 });
-        await Sharing.shareAsync(file.uri, {
-          mimeType: 'application/pdf',
-          dialogTitle: 'Share wash report PDF',
-          UTI: 'com.adobe.pdf',
-        });
-      } catch (error) {
-        Alert.alert('Could not export PDF', error instanceof Error ? error.message : 'Please try again.');
-      }
+      const file = await Print.printToFileAsync({ html, width: 595, height: 842 });
+      const pdfBase64 = await FileSystem.readAsStringAsync(file.uri, { encoding: FileSystem.EncodingType.Base64 });
+      await saveExportFile(filename, pdfBase64, 'application/pdf', true);
       return;
     }
     if (format === 'txt') {
-      const history = payments.length ? payments.map(p => [formatDate(p.created_at), methodLabels[p.payment_method], money(Number(p.amount)), p.reversed_at ? 'Reversed: ' + (p.reversal_reason || '') : 'Recorded'].join(' · ')).join('\\n') : 'No payments recorded.';
-      void Share.share({ title: 'Wash details · TXT', message: receiptText() + '\\n\\nPAYMENT HISTORY\\n' + history });
+      const history = payments.length
+        ? payments.map(p => [formatDate(p.created_at), methodLabels[p.payment_method], money(Number(p.amount)), p.reversed_at ? 'Reversed: ' + (p.reversal_reason || '') : 'Recorded'].join(' · ')).join('\n')
+        : 'No payments recorded.';
+      await saveExportFile(filename, receiptText() + '\n\nPAYMENT HISTORY\n' + history, 'text/plain');
       return;
     }
     const cell = (value: string | number | null | undefined) => '"' + String(value ?? '').replaceAll('"', '""') + '"';
     const rows: (string | number | null)[][] = [
-      ['Record type','Field','Value'], ['Wash','Wash Number','W-' + String(details.wash.wash_number).padStart(4, '0')], ['Wash','Record ID',details.wash.id],
+      ['Record type','Field','Value'], ['Wash','Wash Number',washNumber], ['Wash','Record ID',details.wash.id],
       ['Wash','Customer Number',details.customer ? 'C-' + String(details.customer.customer_number).padStart(4, '0') : ''], ['Wash','Customer',details.customer?.name ?? 'Walk-in'], ['Wash','Phone',details.customer?.phone ?? ''],
       ['Wash','Service',details.wash.service_name], ['Wash','Vehicle Number',details.vehicle ? 'V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : ''], ['Wash','Vehicle registration',details.vehicle?.registration_number ?? ''],
       ['Wash','Vehicle category',details.wash.vehicle_category], ['Wash','Date',formatDate(details.wash.created_at)],
@@ -496,21 +746,32 @@ export default function WashDetailsScreen() {
       ['Wash','Paid',paidTotal], ['Wash','Balance',outstanding], ['Wash','Notes',details.wash.notes],
       ...payments.map(p => ['Payment',formatDate(p.created_at) + ' · ' + methodLabels[p.payment_method] + (p.reversed_at ? ' · Reversed' : ''),Number(p.amount)] as (string | number | null)[]),
     ];
-    void Share.share({ title: 'Wash details · CSV', message: rows.map(row => row.map(cell).join(',')).join('\\n') });
+    await saveExportFile(filename, rows.map(row => row.map(cell).join(',')).join('\n'), 'text/csv');
+    } catch (error) {
+      setAppAlert({ title: 'Could not download file', message: error instanceof Error ? error.message : 'Please try again.', variant: 'error' });
+    }
   };
   const showExportOptions = () => setExportModalVisible(true);
   const openEditWash = () => {
     if (!details) return;
+    setEditServiceId(details.wash.wash_service_id ?? null);
     setEditServiceName(details.wash.service_name);
     setEditPrice(String(details.wash.price));
     setEditNotes(details.wash.notes ?? '');
     setEditCategory(details.wash.vehicle_category ?? 'car');
-    setEditCustomerId(details.wash.customer_id ?? details.vehicle?.customer_id ?? null);
+    const linkedCustomerId = details.wash.customer_id ?? details.vehicle?.customer_id ?? null;
+    setEditCustomerId(linkedCustomerId);
+    setEditCustomerMode(linkedCustomerId ? 'existing' : 'walk-in');
+    setEditNewCustomerName('');
+    setEditNewCustomerPhone('');
+    setEditCustomerSearch('');
+    setEditVehicleSearch('');
+    setEditCustomerDropdownOpen(false);
+    setEditVehicleDropdownOpen(false);
     setEditVehicleId(details.wash.vehicle_id);
-    setEditRegistration('');
+    setEditRegistration(details.vehicle?.registration_number ?? '');
     setEditStatus(details.wash.status);
     setEditPaymentReceived(false);
-    setEditVehicleDetailsExpanded(false);
     setEditError(null);
     setEditingWash(true);
   };
@@ -524,7 +785,7 @@ export default function WashDetailsScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView contentContainerStyle={styles.container} refreshControl={<RefreshControl refreshing={(query.isRefetching || categoryIconsQuery.isRefetching) && !query.isPending} onRefresh={() => void Promise.all([query.refetch(), categoryIconsQuery.refetch()])} tintColor={colors.primary} colors={[colors.primary]}
+      <ScrollView contentContainerStyle={styles.container} refreshControl={<RefreshControl refreshing={(query.isRefetching || workspaceVehicleCategoriesQuery.isRefetching) && !query.isPending} onRefresh={() => void Promise.all([query.refetch(), workspaceVehicleCategoriesQuery.refetch()])} tintColor={colors.primary} colors={[colors.primary]}
             progressBackgroundColor={colors.surface} />}>
         <View style={styles.header}>
           <Pressable
@@ -695,11 +956,36 @@ export default function WashDetailsScreen() {
             </View>
 
             <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>Vehicle & customer</Text>
+              <View style={styles.sectionHeader}>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>Vehicle</Text>
+                {canManage ? <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Edit vehicle details" onPress={openEditVehicle}
+                    style={[styles.iconButton, { width: 34, height: 34, backgroundColor: colors.background, borderColor: colors.border }]}>
+                    <SymbolView name={{ ios: 'pencil', android: 'edit' }} size={16} tintColor={colors.primary} />
+                  </Pressable>
+                  {details.vehicle ? <Pressable accessibilityRole="button" accessibilityLabel="Unlink vehicle from this wash" onPress={unlinkVehicle}
+                    style={[styles.iconButton, { width: 34, height: 34, backgroundColor: colors.background, borderColor: colors.border }]}>
+                    <SymbolView name={{ ios: 'trash', android: 'delete' }} size={16} tintColor={colors.danger} />
+                  </Pressable> : null}
+                </View> : null}
+              </View>
               <InfoLine label="Vehicle category" value={label(details.wash.vehicle_category)} colors={colors} />
               <InfoLine label="Vehicle number" value={details.vehicle ? "V-" + String(details.vehicle.vehicle_number).padStart(4, "0") : "Not linked"} colors={colors} />
               <InfoLine label="Registration" value={details.vehicle?.registration_number || 'Not registered'} colors={colors} />
-              <InfoLine label="Vehicle" value={details.vehicle?.make_model || details.vehicle?.vehicle_type || 'Not added'} colors={colors} />
+              <InfoLine label="Make / model" value={details.vehicle?.make_model || 'Not added'} colors={colors} />
+              <View style={styles.sectionHeader}>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>Customer</Text>
+                {canManage ? <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={details.customer ? "Edit customer details" : "Add customer details"} onPress={openEditCustomer}
+                    style={[styles.iconButton, { width: 34, height: 34, backgroundColor: colors.background, borderColor: colors.border }]}>
+                    <SymbolView name={{ ios: 'pencil', android: 'edit' }} size={16} tintColor={colors.primary} />
+                  </Pressable>
+                  {details.customer ? <Pressable accessibilityRole="button" accessibilityLabel="Unlink customer from this wash" onPress={unlinkCustomer}
+                    style={[styles.iconButton, { width: 34, height: 34, backgroundColor: colors.background, borderColor: colors.border }]}>
+                    <SymbolView name={{ ios: 'trash', android: 'delete' }} size={16} tintColor={colors.danger} />
+                  </Pressable> : null}
+                </View> : null}
+              </View>
               <View style={styles.infoLine}>
                 <Text style={[styles.muted, { color: colors.mutedText }]}>Customer</Text>
                 {details.customer?.id ? (
@@ -721,67 +1007,101 @@ export default function WashDetailsScreen() {
             <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>Wash information</Text>
-                {canManage ? <Pressable accessibilityRole="button" accessibilityLabel="Edit wash details" onPress={editingWash ? () => setEditingWash(false) : openEditWash}
-                  style={[styles.iconButton, { backgroundColor: colors.background, borderColor: colors.border }]}>
-                  <Text style={{ color: colors.primary, fontSize: 17, fontWeight: '800' }}>{editingWash ? '×' : '✎'}</Text>
+                {canManage ? <Pressable accessibilityRole="button" accessibilityLabel={editingWash ? "Close wash editing" : "Edit wash details"} onPress={editingWash ? () => setEditingWash(false) : openEditWash}
+                  style={[styles.iconButton, { width: 34, height: 34, backgroundColor: colors.background, borderColor: colors.border }]}>
+                  <SymbolView name={{ ios: 'pencil', android: 'edit' }} size={16} tintColor={colors.primary} />
                 </Pressable> : null}
               </View>
               {editingWash ? <View style={[styles.editWashForm, { borderColor: colors.border, backgroundColor: colors.background }]}>
-                <Text style={[styles.fieldLabel, { color: colors.text }]}>Customer (optional)</Text>
-                <TextInput value={editCustomerSearch} onChangeText={setEditCustomerSearch} placeholder="Search customer no., name or phone" placeholderTextColor={colors.mutedText}
-                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
+                <Text style={[styles.fieldLabel, { color: colors.text }]}>Customer</Text>
                 <View style={styles.editChoiceRow}>
-                  <Pressable onPress={() => { setEditCustomerId(null); setEditVehicleId(null); }} style={[styles.editChoice, { backgroundColor: editCustomerId === null ? colors.primary : colors.surface, borderColor: colors.border }]}>
-                    <Text style={{ color: editCustomerId === null ? colors.onPrimary : colors.text, fontWeight: '700' }}>Walk-in</Text>
+                  <Pressable onPress={() => { setEditCustomerMode('walk-in'); setEditCustomerId(null); setEditCustomerDropdownOpen(false); }}
+                    style={[styles.editChoice, { backgroundColor: editCustomerMode === 'walk-in' ? colors.primary : colors.surface, borderColor: colors.border }]}>
+                    <Text style={{ color: editCustomerMode === 'walk-in' ? colors.onPrimary : colors.text, fontWeight: '700' }}>Walk-in</Text>
                   </Pressable>
-                  {(editCustomersQuery.data ?? []).filter(customer => !editCustomerSearch.trim() || ('C-' + String(customer.customer_number).padStart(4, '0')).toLowerCase().includes(editCustomerSearch.trim().toLowerCase()) || customer.name.toLowerCase().includes(editCustomerSearch.trim().toLowerCase()) || (customer.phone ?? '').includes(editCustomerSearch.trim())).slice(0, 8).map(customer => <Pressable key={customer.id} onPress={() => { setEditCustomerId(customer.id); setEditCustomerSearch(''); }}
-                    style={[styles.editChoice, { backgroundColor: editCustomerId === customer.id ? colors.primary : colors.surface, borderColor: colors.border }]}>
-                    <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'C-' + String(customer.customer_number).padStart(4, '0')}</Text>
-                     <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{customer.name}</Text>
-                    {customer.phone ? <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{customer.phone}</Text> : null}
-                  </Pressable>)}
+                  <Pressable onPress={() => { setEditCustomerMode('existing'); setEditCustomerDropdownOpen(value => !value); }}
+                    style={[styles.editChoice, { backgroundColor: editCustomerMode === 'existing' ? colors.primary : colors.surface, borderColor: colors.border }]}>
+                    <Text style={{ color: editCustomerMode === 'existing' ? colors.onPrimary : colors.text, fontWeight: '700' }}>Existing customer</Text>
+                  </Pressable>
+                  <Pressable onPress={() => { setEditCustomerMode('new'); setEditCustomerId(null); setEditCustomerDropdownOpen(false); setEditNewCustomerName(''); setEditNewCustomerPhone(''); }}
+                    style={[styles.editChoice, { backgroundColor: editCustomerMode === 'new' ? colors.primary : colors.surface, borderColor: colors.border }]}>
+                    <Text style={{ color: editCustomerMode === 'new' ? colors.onPrimary : colors.text, fontWeight: '700' }}>New customer</Text>
+                  </Pressable>
                 </View>
+                {editCustomerMode === 'existing' && editCustomerDropdownOpen ? <>
+                  <TextInput value={editCustomerSearch} onChangeText={setEditCustomerSearch} placeholder="Search customer no., name or phone" placeholderTextColor={colors.mutedText}
+                    style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
+                  <View style={{ gap: 6 }}>
+                    {(editCustomersQuery.data ?? []).filter(customer => !editCustomerSearch.trim() || ('C-' + String(customer.customer_number).padStart(4, '0')).toLowerCase().includes(editCustomerSearch.trim().toLowerCase()) || customer.name.toLowerCase().includes(editCustomerSearch.trim().toLowerCase()) || (customer.phone ?? '').includes(editCustomerSearch.trim())).slice(0, 8).map(customer => <Pressable key={customer.id} onPress={() => { setEditCustomerId(customer.id); setEditCustomerSearch(''); setEditCustomerDropdownOpen(false); }}
+                      style={[styles.editChoice, { alignItems: 'flex-start', backgroundColor: editCustomerId === customer.id ? colors.primary : colors.surface, borderColor: colors.border }]}>
+                      <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'C-' + String(customer.customer_number).padStart(4, '0')}</Text>
+                      <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{customer.name}</Text>
+                      {customer.phone ? <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{customer.phone}</Text> : null}
+                    </Pressable>)}
+                  </View>
+                </> : null}
+                {editCustomerMode === 'existing' && !editCustomerDropdownOpen && editCustomerId ? <Text style={[styles.muted, { color: colors.mutedText }]}>{'Selected: ' + ((editCustomersQuery.data ?? []).find(customer => customer.id === editCustomerId)?.name ?? 'Saved customer')}</Text> : null}
+                {editCustomerMode === 'new' ? <>
+                  <TextInput value={editNewCustomerName} onChangeText={setEditNewCustomerName} placeholder="Customer name *" placeholderTextColor={colors.mutedText}
+                    style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
+                  <TextInput value={editNewCustomerPhone} onChangeText={setEditNewCustomerPhone} keyboardType="phone-pad" placeholder="Phone number (optional)" placeholderTextColor={colors.mutedText}
+                    style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
+                </> : null}
 
-                <Text style={[styles.fieldLabel, { color: colors.text }]}>Saved vehicle (optional)</Text>
-                <TextInput value={editVehicleSearch} onChangeText={setEditVehicleSearch} placeholder="Search vehicle no., registration or model" placeholderTextColor={colors.mutedText}
+                <Text style={[styles.fieldLabel, { color: colors.text }]}>Vehicle registration</Text>
+                <TextInput value={editRegistration} onChangeText={value => { setEditRegistration(value.toUpperCase()); if (value.trim()) setEditVehicleId(null); }}
+                  autoCapitalize="characters" placeholder="HR05 AB 1234" placeholderTextColor={colors.mutedText}
                   style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
-                <View style={styles.editChoiceRow}>
-                  <Pressable onPress={() => { setEditVehicleId(null); setEditRegistration(''); }} style={[styles.editChoice, { backgroundColor: editVehicleId === null ? colors.primary : colors.surface, borderColor: colors.border }]}>
-                    <Text style={{ color: editVehicleId === null ? colors.onPrimary : colors.text, fontWeight: '700' }}>New / walk-in vehicle</Text>
-                  </Pressable>
-                  {(editVehiclesQuery.data ?? []).filter(vehicle => (!vehicle.vehicle_category || vehicle.vehicle_category === editCategory) &&
-                    (!editVehicleSearch.trim() || ('V-' + String(vehicle.vehicle_number).padStart(4, '0')).toLowerCase().includes(editVehicleSearch.trim().toLowerCase()) || (vehicle.registration_number ?? '').toLowerCase().includes(editVehicleSearch.trim().toLowerCase()) || (vehicle.make_model ?? '').toLowerCase().includes(editVehicleSearch.trim().toLowerCase()))).slice(0, 8).map(vehicle => <Pressable key={vehicle.id}
-                    onPress={() => { setEditVehicleId(vehicle.id); setEditRegistration(''); setEditVehicleSearch(''); if (vehicle.vehicle_category) setEditCategory(vehicle.vehicle_category); if (vehicle.customer_id) setEditCustomerId(vehicle.customer_id); }}
-                    style={[styles.editChoice, { backgroundColor: editVehicleId === vehicle.id ? colors.primary : colors.surface, borderColor: colors.border }]}>
-                    <Text style={{ color: editVehicleId === vehicle.id ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'V-' + String(vehicle.vehicle_number).padStart(4, '0')}</Text>
-                     <Text style={{ color: editVehicleId === vehicle.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{vehicle.registration_number || vehicle.make_model || 'Saved vehicle'}</Text>
-                    {vehicle.make_model && vehicle.registration_number ? <Text style={{ color: editVehicleId === vehicle.id ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{vehicle.make_model}</Text> : null}
-                  </Pressable>)}
-                </View>
+                <Pressable onPress={() => { setEditVehicleDropdownOpen(value => !value); setEditVehicleSearch(''); }}
+                  style={[styles.editDetailsToggle, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <Text style={[styles.fieldLabel, { color: colors.primary, flex: 1 }]}>
+                    {editVehicleDropdownOpen ? 'Close vehicle list' : editVehicleId ? 'Change saved vehicle' : 'Select existing vehicle'}
+                  </Text>
+                </Pressable>
+                {editVehicleDropdownOpen ? <>
+                  <TextInput value={editVehicleSearch} onChangeText={setEditVehicleSearch} placeholder="Search vehicle no., registration or model" placeholderTextColor={colors.mutedText}
+                    style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
+                  <View style={{ gap: 6 }}>
+                    {(editVehiclesQuery.data ?? []).filter(vehicle => (!vehicle.vehicle_category || vehicle.vehicle_category === editCategory) &&
+                      (!editVehicleSearch.trim() || ('V-' + String(vehicle.vehicle_number).padStart(4, '0')).toLowerCase().includes(editVehicleSearch.trim().toLowerCase()) || (vehicle.registration_number ?? '').toLowerCase().includes(editVehicleSearch.trim().toLowerCase()) || (vehicle.make_model ?? '').toLowerCase().includes(editVehicleSearch.trim().toLowerCase()))).slice(0, 8).map(vehicle => <Pressable key={vehicle.id}
+                      onPress={() => {
+                        setEditVehicleId(vehicle.id);
+                        setEditRegistration(vehicle.registration_number ?? '');
+                        setEditVehicleSearch('');
+                        setEditVehicleDropdownOpen(false);
+                        if (vehicle.vehicle_category && vehicle.vehicle_category !== editCategory) {
+                          setEditCategory(vehicle.vehicle_category);
+                          setEditServiceId(null);
+                          setEditServiceName('');
+                          setEditPrice('');
+                        }
+                        if (vehicle.customer_id) { setEditCustomerId(vehicle.customer_id); setEditCustomerMode('existing'); }
+                      }}
+                      style={[styles.editChoice, { alignItems: 'flex-start', backgroundColor: editVehicleId === vehicle.id ? colors.primary : colors.surface, borderColor: colors.border }]}>
+                      <Text style={{ color: editVehicleId === vehicle.id ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'V-' + String(vehicle.vehicle_number).padStart(4, '0')}</Text>
+                      <Text style={{ color: editVehicleId === vehicle.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{vehicle.registration_number || 'No registration'} · {vehicle.make_model || label(vehicle.vehicle_category)}</Text>
+                    </Pressable>)}
+                    {!((editVehiclesQuery.data ?? []).some(vehicle => (!vehicle.vehicle_category || vehicle.vehicle_category === editCategory) &&
+                      (!editVehicleSearch.trim() || ('V-' + String(vehicle.vehicle_number).padStart(4, '0')).toLowerCase().includes(editVehicleSearch.trim().toLowerCase()) || (vehicle.registration_number ?? '').toLowerCase().includes(editVehicleSearch.trim().toLowerCase()) || (vehicle.make_model ?? '').toLowerCase().includes(editVehicleSearch.trim().toLowerCase())))) ? <Text style={[styles.muted, { color: colors.mutedText }]}>No matching saved vehicles.</Text> : null}
+                  </View>
+                </> : null}
 
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>1. Vehicle category</Text>
                 <View style={styles.editChoiceRow}>
-                  {[...new Set(['car', 'bike', 'other', ...(editServicesQuery.data ?? []).flatMap(service => service.vehicle_categories ?? [])])].map(category => <Pressable key={category} onPress={() => { setEditCategory(category); setEditServiceName(''); }}
-                    style={[styles.editChoice, { backgroundColor: editCategory === category ? colors.primary : colors.surface, borderColor: colors.border }]}>
+                  {vehicleCategories.map(category => <Pressable key={category} onPress={() => { setEditCategory(category); setEditVehicleId(null); setEditServiceId(null); setEditServiceName(''); setEditPrice(''); }}
+                    style={[styles.editChoice, { flexDirection: 'row', gap: 6, backgroundColor: editCategory === category ? colors.primary : colors.surface, borderColor: colors.border }]}>
+                    <Text>{getIconEmoji(categoryIcons[category], defaultVehicleIcon(category))}</Text>
                     <Text style={{ color: editCategory === category ? colors.onPrimary : colors.text, fontWeight: '700' }}>{label(category)}</Text>
                   </Pressable>)}
                 </View>
 
-                <Pressable onPress={() => setEditVehicleDetailsExpanded(value => !value)} style={[styles.editDetailsToggle, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                  <Text style={[styles.fieldLabel, { color: colors.text, flex: 1 }]}>Vehicle details (optional)</Text>
-                  <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 18 }}>{editVehicleDetailsExpanded ? '−' : '+'}</Text>
-                </Pressable>
-                {editVehicleDetailsExpanded ? <TextInput value={editRegistration} onChangeText={value => { setEditRegistration(value); if (value.trim()) setEditVehicleId(null); }}
-                  autoCapitalize="characters" placeholder="Registration number (e.g. HR06AB1234)" placeholderTextColor={colors.mutedText}
-                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} /> : null}
-
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>2. Select service</Text>
                 {editServicesQuery.isPending ? <ActivityIndicator color={colors.primary} /> : null}
-                {(editServicesQuery.data ?? []).filter(service => service.vehicle_categories?.includes(editCategory)).map(service => {
-                  const selected = editServiceName === service.name && Number(editPrice) === Number(service.price);
+                {(editServicesQuery.data ?? []).filter(service => (service.vehicle_categories ?? []).some((category: string) => normalizeVehicleCategoryKey(category) === editCategory)).map(service => {
+                  const selected = editServiceId === service.id;
                   return (
                     <Pressable key={service.id}
-                      onPress={() => { setEditServiceName(service.name); setEditPrice(String(service.price)); setEditError(null); }}
+                      onPress={() => { setEditServiceId(service.id); setEditServiceName(service.name); setEditPrice(String(service.price)); setEditError(null); }}
                       accessibilityRole="radio"
                       accessibilityState={{ checked: selected }}
                       style={[styles.editServiceOption, { backgroundColor: colors.surface, borderColor: selected ? colors.primary : colors.border }]}>
@@ -790,7 +1110,7 @@ export default function WashDetailsScreen() {
                       </View>
                       <View style={{ flex: 1, gap: 3 }}>
                         <Text style={{ color: colors.text, fontWeight: '800' }}>{service.name}</Text>
-                        {service.vehicle_categories?.includes('car') ? (
+                        {(service.vehicle_categories ?? []).some((category: string) => normalizeVehicleCategoryKey(category) === 'car') ? (
                           <Text style={{ color: colors.mutedText, fontSize: 11 }}>
                             Sizes: {service.car_sizes?.length ? service.car_sizes.map(label).join(', ') : 'All sizes'} · Colours: {service.car_colors?.length ? service.car_colors.map(label).join(', ') : 'All colours'}
                           </Text>
@@ -802,17 +1122,17 @@ export default function WashDetailsScreen() {
                   );
                 })}
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>Service name</Text>
-                <TextInput value={editServiceName} onChangeText={setEditServiceName} placeholder="Service name" placeholderTextColor={colors.mutedText}
+                <TextInput value={editServiceName} onChangeText={value => { setEditServiceName(value); setEditServiceId(null); }} placeholder="Service name" placeholderTextColor={colors.mutedText}
                   style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>Wash amount (₹)</Text>
-                <TextInput value={editPrice} onChangeText={setEditPrice} keyboardType="decimal-pad" placeholder="Amount" placeholderTextColor={colors.mutedText}
+                <TextInput value={editPrice} onChangeText={value => { setEditPrice(value); setEditServiceId(null); }} keyboardType="decimal-pad" placeholder="Amount" placeholderTextColor={colors.mutedText}
                   style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
 
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>3. Wash status</Text>
-                <View style={styles.editChoiceRow}>
+                <View style={[styles.editChoiceRow, { gap: 6 }]}>
                   {([{ value: 'pending', label: 'Pending' }, { value: 'in_progress', label: 'In progress' }, { value: 'completed', label: 'Completed' }, { value: 'cancelled', label: 'Cancelled' }] as const).map(option => <Pressable key={option.value} onPress={() => setEditStatus(option.value)}
-                    style={[styles.editChoice, { backgroundColor: editStatus === option.value ? colors.primary : colors.surface, borderColor: colors.border }]}>
-                    <Text style={{ color: editStatus === option.value ? colors.onPrimary : colors.text, fontWeight: '700' }}>{option.label}</Text>
+                    style={[styles.editChoice, { minHeight: 30, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 7, backgroundColor: editStatus === option.value ? colors.primary : colors.surface, borderColor: colors.border }]}>
+                    <Text style={{ color: editStatus === option.value ? colors.onPrimary : colors.text, fontSize: 11, fontWeight: '700' }}>{option.label}</Text>
                   </Pressable>)}
                 </View>
 
@@ -892,6 +1212,88 @@ export default function WashDetailsScreen() {
         ) : null}
       </ScrollView>
 
+      <Modal visible={editingVehicle} transparent animationType="fade" onRequestClose={() => setEditingVehicle(false)}>
+        <View style={styles.exportOverlay}>
+          <View style={[styles.exportModal, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.exportTitle, { color: colors.text }]}>{vehicleEditorMode === 'existing' ? 'Select existing vehicle' : vehicleEditorMode === 'new' ? 'Add vehicle' : 'Edit vehicle'}</Text>
+            <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>{details?.vehicle && vehicleEditorMode === 'edit' ? 'V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : 'Link a saved vehicle or add a new one to this wash.'}</Text>
+            <View style={styles.editChoiceRow}>
+              {([{value:'edit' as const,label:'Edit linked'},{value:'existing' as const,label:'Select existing'},{value:'new' as const,label:'Add new'}] as const).filter(option => option.value !== 'edit' || Boolean(details?.vehicle)).map(option => <Pressable key={option.value} onPress={() => { setVehicleEditorMode(option.value); setVehicleError(null); if (option.value === 'existing') { setSelectedExistingVehicleId(null); setExistingVehicleSearch(''); } if (option.value === 'new') { setVehicleRegistration(''); setVehicleModel(''); } if (option.value === 'edit' && details?.vehicle) { setVehicleRegistration(details.vehicle.registration_number ?? ''); setVehicleModel(details.vehicle.make_model ?? ''); } }}
+                style={[styles.editChoice, { backgroundColor: vehicleEditorMode === option.value ? colors.primary : colors.background, borderColor: colors.border }]}>
+                <Text style={{ color: vehicleEditorMode === option.value ? colors.onPrimary : colors.text, fontWeight: '700' }}>{option.label}</Text>
+              </Pressable>)}
+            </View>
+            {vehicleEditorMode === 'existing' ? <>
+              <TextInput value={existingVehicleSearch} onChangeText={setExistingVehicleSearch} placeholder="Search vehicle no., registration or model" placeholderTextColor={colors.mutedText}
+                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+              {editVehiclesQuery.isPending ? <ActivityIndicator color={colors.primary} /> : null}
+              <ScrollView style={{ maxHeight: 220 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                {(editVehiclesQuery.data ?? []).filter(vehicle => !existingVehicleSearch.trim() || ('V-' + String(vehicle.vehicle_number).padStart(4, '0')).toLowerCase().includes(existingVehicleSearch.trim().toLowerCase()) || (vehicle.registration_number ?? '').toLowerCase().includes(existingVehicleSearch.trim().toLowerCase()) || (vehicle.make_model ?? '').toLowerCase().includes(existingVehicleSearch.trim().toLowerCase())).map(vehicle => <Pressable key={vehicle.id} onPress={() => { setSelectedExistingVehicleId(vehicle.id); setLinkVehicleCustomer(Boolean(vehicle.customer_id)); }}
+                  style={[styles.editChoice, { alignItems: 'flex-start', marginBottom: 6, backgroundColor: selectedExistingVehicleId === vehicle.id ? colors.primary : colors.background, borderColor: selectedExistingVehicleId === vehicle.id ? colors.primary : colors.border }]}>
+                  <Text style={{ color: selectedExistingVehicleId === vehicle.id ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'V-' + String(vehicle.vehicle_number).padStart(4, '0')}</Text>
+                  <Text style={{ color: selectedExistingVehicleId === vehicle.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{vehicle.registration_number || 'No registration'} · {vehicle.make_model || label(vehicle.vehicle_category)}</Text>
+                </Pressable>)}
+              </ScrollView>
+              {(editVehiclesQuery.data ?? []).find(vehicle => vehicle.id === selectedExistingVehicleId)?.customer_id ? <Pressable onPress={() => setLinkVehicleCustomer(value => !value)} style={styles.editChoiceRow}>
+                <Text style={{ color: colors.text, fontSize: 12 }}>{linkVehicleCustomer ? '☑' : '□'} Also link this vehicle’s saved customer</Text>
+              </Pressable> : null}
+            </> : <>
+            <Text style={[styles.fieldLabel, { color: colors.text }]}>Registration number</Text>
+            <TextInput value={vehicleRegistration} onChangeText={setVehicleRegistration} autoCapitalize="characters" placeholder="e.g. HR05AB1234" placeholderTextColor={colors.mutedText}
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+            <Text style={[styles.fieldLabel, { color: colors.text }]}>Make / model</Text>
+            <TextInput value={vehicleModel} onChangeText={setVehicleModel} placeholder="e.g. Swift, Activa" placeholderTextColor={colors.mutedText}
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+            </>}
+            {vehicleError ? <Text style={{ color: colors.danger, fontSize: 12 }}>{vehicleError}</Text> : null}
+            <Pressable disabled={saveVehicleMutation.isPending || (vehicleEditorMode === 'existing' && !selectedExistingVehicleId)} onPress={() => saveVehicleMutation.mutate()} style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: saveVehicleMutation.isPending ? 0.6 : 1 }]}>
+              {saveVehicleMutation.isPending ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>{vehicleEditorMode === 'existing' ? 'Link vehicle' : vehicleEditorMode === 'new' ? 'Add vehicle' : 'Save vehicle'}</Text>}
+            </Pressable>
+            <Pressable onPress={() => setEditingVehicle(false)} style={[styles.exportCancel, { borderColor: colors.border }]}><Text style={{ color: colors.text, fontWeight: '800' }}>Cancel</Text></Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={editingCustomer} transparent animationType="fade" onRequestClose={() => setEditingCustomer(false)}>
+        <View style={styles.exportOverlay}>
+          <View style={[styles.exportModal, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.exportTitle, { color: colors.text }]}>{customerEditorMode === 'existing' ? 'Select existing customer' : customerEditorMode === 'new' ? 'Add customer' : 'Edit customer'}</Text>
+            <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>{details?.customer && customerEditorMode === 'edit' ? 'C-' + String(details.customer.customer_number).padStart(4, '0') : 'Link a saved customer or add a new one to this wash.'}</Text>
+            <View style={styles.editChoiceRow}>
+              {([{value:'edit' as const,label:'Edit linked'},{value:'existing' as const,label:'Select existing'},{value:'new' as const,label:'Add new'}] as const).filter(option => option.value !== 'edit' || Boolean(details?.customer)).map(option => <Pressable key={option.value} onPress={() => { setCustomerEditorMode(option.value); setCustomerError(null); if (option.value === 'existing') { setSelectedExistingCustomerId(null); setExistingCustomerSearch(''); } if (option.value === 'new') { setCustomerName(''); setCustomerPhone(''); } if (option.value === 'edit' && details?.customer) { setCustomerName(details.customer.name); setCustomerPhone(details.customer.phone ?? ''); } }}
+                style={[styles.editChoice, { backgroundColor: customerEditorMode === option.value ? colors.primary : colors.background, borderColor: colors.border }]}>
+                <Text style={{ color: customerEditorMode === option.value ? colors.onPrimary : colors.text, fontWeight: '700' }}>{option.label}</Text>
+              </Pressable>)}
+            </View>
+            {customerEditorMode === 'existing' ? <>
+              <TextInput value={existingCustomerSearch} onChangeText={setExistingCustomerSearch} placeholder="Search customer no., name or phone" placeholderTextColor={colors.mutedText}
+                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+              {editCustomersQuery.isPending ? <ActivityIndicator color={colors.primary} /> : null}
+              <ScrollView style={{ maxHeight: 220 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                {(editCustomersQuery.data ?? []).filter(customer => !existingCustomerSearch.trim() || ('C-' + String(customer.customer_number).padStart(4, '0')).toLowerCase().includes(existingCustomerSearch.trim().toLowerCase()) || customer.name.toLowerCase().includes(existingCustomerSearch.trim().toLowerCase()) || (customer.phone ?? '').includes(existingCustomerSearch.trim())).map(customer => <Pressable key={customer.id} onPress={() => setSelectedExistingCustomerId(customer.id)}
+                  style={[styles.editChoice, { alignItems: 'flex-start', marginBottom: 6, backgroundColor: selectedExistingCustomerId === customer.id ? colors.primary : colors.background, borderColor: selectedExistingCustomerId === customer.id ? colors.primary : colors.border }]}>
+                  <Text style={{ color: selectedExistingCustomerId === customer.id ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'C-' + String(customer.customer_number).padStart(4, '0')}</Text>
+                  <Text style={{ color: selectedExistingCustomerId === customer.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{customer.name}</Text>
+                  {customer.phone ? <Text style={{ color: selectedExistingCustomerId === customer.id ? colors.onPrimary : colors.mutedText, fontSize: 11 }}>{customer.phone}</Text> : null}
+                </Pressable>)}
+              </ScrollView>
+            </> : <>
+            <Text style={[styles.fieldLabel, { color: colors.text }]}>Customer name</Text>
+            <TextInput value={customerName} onChangeText={setCustomerName} placeholder="Customer name" placeholderTextColor={colors.mutedText}
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+            <Text style={[styles.fieldLabel, { color: colors.text }]}>Phone number</Text>
+            <TextInput value={customerPhone} onChangeText={setCustomerPhone} keyboardType="phone-pad" placeholder="Phone number" placeholderTextColor={colors.mutedText}
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+            </>}
+            {customerError ? <Text style={{ color: colors.danger, fontSize: 12 }}>{customerError}</Text> : null}
+            <Pressable disabled={saveCustomerMutation.isPending || (customerEditorMode === 'existing' && !selectedExistingCustomerId)} onPress={() => saveCustomerMutation.mutate()} style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: saveCustomerMutation.isPending ? 0.6 : 1 }]}>
+              {saveCustomerMutation.isPending ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>{customerEditorMode === 'existing' ? 'Link customer' : customerEditorMode === 'new' ? 'Add customer' : 'Save customer'}</Text>}
+            </Pressable>
+            <Pressable onPress={() => setEditingCustomer(false)} style={[styles.exportCancel, { borderColor: colors.border }]}><Text style={{ color: colors.text, fontWeight: '800' }}>Cancel</Text></Pressable>
+          </View>
+        </View>
+      </Modal>
+
       <Modal
         visible={exportModalVisible}
         transparent
@@ -916,7 +1318,7 @@ export default function WashDetailsScreen() {
               </Pressable>
             </View>
             <Text style={[styles.exportTitle, { color: colors.text }]}>Export wash details</Text>
-            <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>Choose a format to share this wash record.</Text>
+            <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>Choose a format to download this wash record.</Text>
             <Pressable
               accessibilityRole="button"
               onPress={() => { setExportModalVisible(false); void exportWash('pdf'); }}
@@ -969,6 +1371,7 @@ export default function WashDetailsScreen() {
           </View>
         </View>
       </Modal>
+      <AppAlert alert={appAlert} onDismiss={() => setAppAlert(null)} />
     </SafeAreaView>
   );
 }

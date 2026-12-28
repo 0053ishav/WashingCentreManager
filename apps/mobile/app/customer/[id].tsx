@@ -22,7 +22,7 @@ export default function CustomerHistoryScreen() {
         supabase.from('customers').select('id,customer_number,name,phone').eq('workspace_id', workspaceId!).eq('id', id!).maybeSingle(),
         supabase.from('vehicles').select('id,vehicle_number,registration_number,vehicle_category,make_model').eq('workspace_id', workspaceId!).eq('customer_id', id!).is('archived_at', null),
         supabase.from('wash_records').select('id,wash_number,service_name,price,status,created_at,vehicle_category,vehicle_id')
-          .eq('workspace_id', workspaceId!).eq('customer_id', id!).order('created_at', { ascending: false }).limit(200),
+          .eq('workspace_id', workspaceId!).eq('customer_id', id!).is('deleted_at', null).order('created_at', { ascending: false }).limit(200),
       ]);
       if (customerResult.error) throw customerResult.error;
       if (vehicleResult.error) throw vehicleResult.error;
@@ -33,7 +33,7 @@ export default function CustomerHistoryScreen() {
       if (vehicleIds.length) {
         const { data, error } = await supabase.from('wash_records')
           .select('id,wash_number,service_name,price,status,created_at,vehicle_category,vehicle_id')
-          .eq('workspace_id', workspaceId!).in('vehicle_id', vehicleIds)
+          .eq('workspace_id', workspaceId!).in('vehicle_id', vehicleIds).is('deleted_at', null)
           .order('created_at', { ascending: false }).limit(200);
         if (error) throw error;
         linked = data ?? [];

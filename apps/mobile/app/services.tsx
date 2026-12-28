@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
 import { IconPicker } from '@/components/IconPicker';
 import { defaultVehicleIcon, getIconEmoji, type IconKey } from '@/constants/icons';
+import { useWorkspaceVehicleCategories, normalizeVehicleCategoryKey as normalizeCategory, workspaceVehicleCategoriesQueryKey } from '@/providers/workspace-vehicle-categories';
 
 type Service = {
   id: string;
@@ -21,7 +23,6 @@ type Service = {
   icon_key: string;
 };
 
-const DEFAULT_CATEGORIES = ['car', 'bike', 'other'];
 const SIZES = [
   { value: 'small', label: 'Small' },
   { value: 'big', label: 'Big' },
@@ -36,10 +37,6 @@ function categoryLabel(value: string) {
   return value.split('_').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
 }
 
-function normalizeCategory(value: string) {
-  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-}
-
 export default function ServicesScreen() {
   const router = useRouter();
   const supabase = useSupabase();
@@ -52,12 +49,12 @@ export default function ServicesScreen() {
   const [categories, setCategories] = useState<string[]>(['car']);
   const [carSizes, setCarSizes] = useState<string[]>([]);
   const [carColors, setCarColors] = useState<string[]>([]);
-  const [customCategory, setCustomCategory] = useState('');
   const [price, setPrice] = useState('');
   const [description, setDescription] = useState('');
   const [serviceIcon, setServiceIcon] = useState<IconKey>('sparkles');
   const [categoryIcons, setCategoryIcons] = useState<Record<string, string>>({});
-  const [categoryIconTarget, setCategoryIconTarget] = useState<string | null>(null);
+  const [iconPickerTarget, setIconPickerTarget] = useState<'service' | { category: string } | null>(null);
+  const [iconPickerValue, setIconPickerValue] = useState<IconKey>('sparkles');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingOriginalName, setEditingOriginalName] = useState('');
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -67,12 +64,12 @@ export default function ServicesScreen() {
     setCategories(['car']);
     setCarSizes([]);
     setCarColors([]);
-    setCustomCategory('');
     setPrice('');
     setDescription('');
     setServiceIcon('sparkles');
     setCategoryIcons({});
-    setCategoryIconTarget(null);
+    setIconPickerTarget(null);
+    setIconPickerValue('sparkles');
     setEditingId(null);
     setEditingOriginalName('');
     setErrorText(null);
@@ -93,27 +90,14 @@ export default function ServicesScreen() {
     },
   });
 
-  const categoryIconsQuery = useQuery({
-    queryKey: ['workspace-vehicle-category-icons', workspaceId],
-    enabled: Boolean(workspaceId),
-    queryFn: async () => {
-      const { data, error } = await supabase.from('workspace_vehicle_categories').select('category_key, icon_key').eq('workspace_id', workspaceId!);
-      if (error) throw error;
-      return Object.fromEntries((data ?? []).map((item) => [item.category_key, item.icon_key])) as Record<string, string>;
-    },
-  });
+  const categoryIconsQuery = useWorkspaceVehicleCategories(supabase, workspaceId);
 
   const resolvedCategoryIcons = {
-    ...Object.fromEntries(DEFAULT_CATEGORIES.map((category) => [category, defaultVehicleIcon(category)])),
-    ...(categoryIconsQuery.data ?? {}),
+    ...(categoryIconsQuery.data?.icons ?? {}),
     ...categoryIcons,
   };
 
-  const availableCategories = [...new Set([
-    ...DEFAULT_CATEGORIES,
-    ...(query.data ?? []).flatMap((service) => service.vehicle_categories ?? []),
-    ...categories,
-  ])];
+  const availableCategories = categoryIconsQuery.data?.values ?? [];
 
   const save = useMutation({
     mutationFn: async () => {
@@ -167,16 +151,6 @@ export default function ServicesScreen() {
         description: description.trim() || null,
         icon_key: serviceIcon,
       };
-      const categoryRows = availableCategories.map((category) => ({
-        workspace_id: workspaceId,
-        category_key: category,
-        icon_key: resolvedCategoryIcons[category] ?? defaultVehicleIcon(category),
-      }));
-      const { error: categoryError } = await supabase
-        .from('workspace_vehicle_categories')
-        .upsert(categoryRows, { onConflict: 'workspace_id,category_key' });
-      if (categoryError) throw categoryError;
-
       const result = editingId
         ? await supabase.from('wash_services').update(values).eq('id', editingId).eq('workspace_id', workspaceId)
         : await supabase.from('wash_services').insert({ workspace_id: workspaceId, ...values });
@@ -184,7 +158,6 @@ export default function ServicesScreen() {
     },
     onSuccess: async () => {
       resetForm();
-      await queryClient.invalidateQueries({ queryKey: ['workspace-vehicle-category-icons', workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ['wash-services-all', workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ['wash-services', workspaceId] });
     },
@@ -197,6 +170,19 @@ export default function ServicesScreen() {
           ? error.message
           : 'Could not save service.';
       setErrorText(message);
+    },
+  });
+
+  const saveCategoryIcon = useMutation({
+    mutationFn: async ({ category, icon }: { category: string; icon: IconKey }) => {
+      if (!workspaceId) throw new Error('No active workspace.');
+      const { error } = await supabase.from('workspace_vehicle_categories').upsert({ workspace_id: workspaceId, category_key: category, icon_key: icon }, { onConflict: 'workspace_id,category_key' });
+      if (error) throw error;
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: workspaceVehicleCategoriesQueryKey(workspaceId) }),
+      ]);
     },
   });
 
@@ -219,11 +205,18 @@ export default function ServicesScreen() {
     setter(selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value]);
   };
 
-  const addCustomCategory = () => {
-    const value = normalizeCategory(customCategory);
-    if (!value || availableCategories.includes(value)) return;
-    setCategories((current) => [...current, value]);
-    setCustomCategory('');
+  const openServiceIconPicker = () => { setIconPickerValue(serviceIcon); setIconPickerTarget('service'); };
+  const openVehicleIconPicker = (category: string) => { setIconPickerValue((resolvedCategoryIcons[category] ?? defaultVehicleIcon(category)) as IconKey); setIconPickerTarget({ category }); };
+  const confirmIconPicker = async () => {
+    if (iconPickerTarget === 'service') { setServiceIcon(iconPickerValue); setIconPickerTarget(null); return; }
+    if (iconPickerTarget && typeof iconPickerTarget === 'object') {
+      const category = iconPickerTarget.category;
+      try {
+        await saveCategoryIcon.mutateAsync({ category, icon: iconPickerValue });
+        setCategoryIcons((current) => ({ ...current, [category]: iconPickerValue }));
+        setIconPickerTarget(null);
+      } catch (error) { setErrorText(error instanceof Error ? error.message : 'Could not save vehicle icon.'); }
+    }
   };
 
   const renderOption = (
@@ -305,11 +298,14 @@ export default function ServicesScreen() {
           />
 
           <Text style={[styles.label, { color: colors.text }]}>Service icon</Text>
-          <View style={[styles.iconPreview, { backgroundColor: colors.background, borderColor: colors.border }]}>
+          <Pressable accessibilityRole="button" onPress={openServiceIconPicker} style={[styles.iconPreview, { backgroundColor: colors.background, borderColor: colors.border }]}>
             <Text style={styles.iconPreviewEmoji}>{getIconEmoji(serviceIcon)}</Text>
-            <Text style={{ color: colors.mutedText, fontSize: 12 }}>Choose an icon that describes this wash service.</Text>
-          </View>
-          <IconPicker value={serviceIcon} groups={['Services']} onChange={setServiceIcon} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ color: colors.text, fontSize: 12, fontWeight: '700' }}>Choose service icon</Text>
+              <Text style={{ color: colors.mutedText, fontSize: 11 }}>Tap to change</Text>
+            </View>
+            <Text style={{ color: colors.primary, fontSize: 18 }}>›</Text>
+          </Pressable>
 
           <Text style={[styles.label, { color: colors.text }]}>Vehicle categories (select all that apply)</Text>
           <View style={styles.categoryChoices}>
@@ -321,34 +317,14 @@ export default function ServicesScreen() {
                     <Text style={{ fontSize: 19 }}>{getIconEmoji(resolvedCategoryIcons[item] ?? defaultVehicleIcon(item))}</Text>
                     <Text style={{ color: selected ? colors.onPrimary : colors.text, fontWeight: '700', fontSize: 12 }}>{categoryLabel(item)}</Text>
                   </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel={'Choose icon for ' + categoryLabel(item)} onPress={() => setCategoryIconTarget(item)} style={[styles.categoryIconEdit, { borderColor: selected ? colors.onPrimary : colors.border }]}>
-                    <Text style={{ color: selected ? colors.onPrimary : colors.primary, fontWeight: '800' }}>✎</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel={'Choose icon for ' + categoryLabel(item)} onPress={() => openVehicleIconPicker(item)} style={[styles.categoryIconEdit, { borderColor: selected ? colors.onPrimary : colors.border }]}>
+                    <SymbolView name={{ ios: 'pencil', android: 'edit' }} size={14} tintColor={selected ? colors.onPrimary : colors.primary} />
                   </Pressable>
                 </View>
               );
             })}
           </View>
-          {categoryIconTarget ? (
-            <View style={[styles.iconPickerCard, { backgroundColor: colors.background, borderColor: colors.border }]}>
-              <View style={styles.iconPickerHeader}>
-                <Text style={[styles.label, { color: colors.text }]}>Icon for {categoryLabel(categoryIconTarget)}</Text>
-                <Pressable onPress={() => setCategoryIconTarget(null)}><Text style={{ color: colors.primary, fontWeight: '800' }}>Done</Text></Pressable>
-              </View>
-              <IconPicker value={resolvedCategoryIcons[categoryIconTarget] ?? defaultVehicleIcon(categoryIconTarget)} groups={['Vehicles']} onChange={(key) => { if (categoryIconTarget) setCategoryIcons((current) => ({ ...current, [categoryIconTarget]: key })); }} />
-            </View>
-          ) : null}
-          <View style={styles.customCategoryRow}>
-            <TextInput
-              value={customCategory}
-              onChangeText={setCustomCategory}
-              placeholder="Add category (e.g. Truck)"
-              placeholderTextColor={colors.mutedText}
-              style={[styles.input, styles.customCategoryInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
-            />
-            <Pressable onPress={addCustomCategory} style={[styles.addCategory, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={{ color: colors.primary, fontWeight: '800' }}>Add</Text>
-            </Pressable>
-          </View>
+
 
           {categories.includes('car') ? (
             <>
@@ -453,6 +429,7 @@ export default function ServicesScreen() {
                           key={category}
                           style={[styles.categoryChip, { backgroundColor: colors.background, borderColor: colors.border }]}
                         >
+                          <Text style={{ fontSize: 12 }}>{getIconEmoji(resolvedCategoryIcons[category] ?? defaultVehicleIcon(category))}</Text>
                           <Text style={[styles.categoryChipText, { color: colors.text }]}>
                             {categoryLabel(category)}
                           </Text>
@@ -509,7 +486,7 @@ export default function ServicesScreen() {
                     }}
                     style={[styles.iconActionButton, { backgroundColor: colors.background, borderColor: colors.border }]}
                   >
-                    <Text style={[styles.iconActionText, { color: colors.primary }]}>✎</Text>
+                    <SymbolView name={{ ios: 'pencil', android: 'edit' }} size={16} tintColor={colors.primary} />
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -518,7 +495,7 @@ export default function ServicesScreen() {
                     onPress={() => archive.mutate(service.id)}
                     style={[styles.iconActionButton, { backgroundColor: colors.background, borderColor: colors.border, opacity: archive.isPending ? 0.5 : 1 }]}
                   >
-                    <Text style={[styles.iconActionText, { color: colors.danger }]}>🗑</Text>
+                    <SymbolView name={{ ios: 'trash', android: 'delete' }} size={16} tintColor={colors.danger} />
                   </Pressable>
                 </View>
               </View>
@@ -530,6 +507,24 @@ export default function ServicesScreen() {
         ) : null}
       </ScrollView>
       </KeyboardAvoidingView>
+      <Modal visible={Boolean(iconPickerTarget)} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setIconPickerTarget(null)}>
+        <View style={styles.iconModalBackdrop}>
+          <Pressable accessibilityLabel="Close icon picker" accessible={false} onPress={() => setIconPickerTarget(null)} style={StyleSheet.absoluteFill} />
+          <View style={[styles.iconModal, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={styles.iconPickerHeader}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>{iconPickerTarget === 'service' ? 'Choose service icon' : `Choose ${iconPickerTarget && typeof iconPickerTarget === 'object' ? categoryLabel(iconPickerTarget.category) : 'vehicle'} icon`}</Text>
+                <Text style={[styles.subtitle, { color: colors.mutedText }]}>Select an icon below.</Text>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close icon picker" onPress={() => setIconPickerTarget(null)}><Text style={{ color: colors.mutedText, fontSize: 25 }}>×</Text></Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 8 }}><IconPicker value={iconPickerValue} groups={iconPickerTarget === 'service' ? ['Services'] : ['Vehicles']} onChange={setIconPickerValue} /></ScrollView>
+            <Pressable accessibilityRole="button" disabled={saveCategoryIcon.isPending} onPress={() => void confirmIconPicker()} style={[styles.submit, { backgroundColor: colors.primary, opacity: saveCategoryIcon.isPending ? 0.6 : 1 }]}>
+              {saveCategoryIcon.isPending ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Done</Text>}
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -549,10 +544,10 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '800' },
   input: { minHeight: 46, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 15 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choice: { minWidth: 82, paddingHorizontal: 12, borderWidth: 1, borderRadius: 9, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
-  customCategoryRow: { flexDirection: 'row', gap: 8 },
-  customCategoryInput: { flex: 1 },
-  addCategory: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 16, justifyContent: 'center' },
+  choice: { minWidth: 68, paddingHorizontal: 9, borderWidth: 1, borderRadius: 8, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
+  iconModalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.58)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  iconModal: { width: '100%', maxWidth: 420, maxHeight: '82%', borderRadius: 13, borderWidth: 1, padding: 18, gap: 14 },
+  modalTitle: { fontSize: 18, fontWeight: '800' },
   submit: { minHeight: 48, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   sectionHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   sectionTitle: { fontSize: 18, fontWeight: '800', marginTop: 8 },
@@ -568,17 +563,16 @@ const styles = StyleSheet.create({
   iconPreview: { minHeight: 50, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
   iconPreviewEmoji: { fontSize: 24 },
   categoryChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  categoryChoice: { borderWidth: 1, borderRadius: 9, flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 5, minHeight: 42 },
-  categorySelect: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5 },
-  categoryIconEdit: { marginLeft: 7, borderLeftWidth: 1, paddingLeft: 7, paddingVertical: 4 },
-  iconPickerCard: { borderWidth: 1, borderRadius: 11, padding: 10, gap: 10 },
+  categoryChoice: { borderWidth: 1, borderRadius: 8, flexDirection: 'row', alignItems: 'center', paddingLeft: 7, paddingRight: 4, minHeight: 34 },
+  categorySelect: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 3 },
+  categoryIconEdit: { marginLeft: 5, borderLeftWidth: 1, paddingLeft: 6, paddingVertical: 3, minWidth: 22, alignItems: 'center' },
   iconPickerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   serviceContent: { flex: 1, minWidth: 0, gap: 7 },
   serviceActionColumn: { alignItems: 'center', justifyContent: 'center', gap: 7, paddingLeft: 2 },
   serviceMeta: { gap: 7 },
   serviceChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  categoryChip: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 4 },
-  categoryChipText: { fontSize: 10, fontWeight: '700' },
+  categoryChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 3 },
+  categoryChipText: { fontSize: 9, fontWeight: '700' },
   carOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
   compactOption: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   compactOptionLabel: { fontSize: 10, fontWeight: '600' },
@@ -586,6 +580,6 @@ const styles = StyleSheet.create({
   colorOptionValue: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 },
   colorToken: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   colorDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1 },
-  iconActionButton: { width: 34, height: 34, borderWidth: 1, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  iconActionButton: { width: 32, height: 32, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   iconActionText: { fontSize: 20, fontWeight: '800', lineHeight: 23 },
 });
