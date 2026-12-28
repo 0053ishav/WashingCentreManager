@@ -1155,7 +1155,7 @@ export default function WashDetailsScreen() {
             <Text style={[styles.exportTitle, { color: colors.text }]}>{vehicleEditorMode === 'existing' ? 'Select existing vehicle' : vehicleEditorMode === 'new' ? 'Add vehicle' : 'Edit vehicle'}</Text>
             <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>{details?.vehicle && vehicleEditorMode === 'edit' ? 'V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : 'Link a saved vehicle or add a new one to this wash.'}</Text>
             <View style={styles.editChoiceRow}>
-              {([{value:'edit' as const,label:'Edit linked'},{value:'existing' as const,label:'Select existing'},{value:'new' as const,label:'Add new'}] as const).map(option => <Pressable key={option.value} onPress={() => { setVehicleEditorMode(option.value); setVehicleError(null); if (option.value === 'existing') { setSelectedExistingVehicleId(null); setExistingVehicleSearch(''); } if (option.value === 'new') { setVehicleRegistration(''); setVehicleModel(''); } if (option.value === 'edit' && details?.vehicle) { setVehicleRegistration(details.vehicle.registration_number ?? ''); setVehicleModel(details.vehicle.make_model ?? ''); setVehicleCategory(details.vehicle.vehicle_category ?? details.wash.vehicle_category ?? 'car'); } }}
+              {([{value:'edit' as const,label:'Edit linked'},{value:'existing' as const,label:'Select existing'},{value:'new' as const,label:'Add new'}] as const).filter(option => option.value !== 'edit' || Boolean(details?.vehicle)).map(option => <Pressable key={option.value} onPress={() => { setVehicleEditorMode(option.value); setVehicleError(null); if (option.value === 'existing') { setSelectedExistingVehicleId(null); setExistingVehicleSearch(''); } if (option.value === 'new') { setVehicleRegistration(''); setVehicleModel(''); } if (option.value === 'edit' && details?.vehicle) { setVehicleRegistration(details.vehicle.registration_number ?? ''); setVehicleModel(details.vehicle.make_model ?? ''); setVehicleCategory(details.vehicle.vehicle_category ?? details.wash.vehicle_category ?? 'car'); } }}
                 style={[styles.editChoice, { backgroundColor: vehicleEditorMode === option.value ? colors.primary : colors.background, borderColor: colors.border }]}>
                 <Text style={{ color: vehicleEditorMode === option.value ? colors.onPrimary : colors.text, fontWeight: '700' }}>{option.label}</Text>
               </Pressable>)}
@@ -1197,7 +1197,6 @@ export default function WashDetailsScreen() {
                 {addingVehicleCategory ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Add</Text>}
               </Pressable>
             </View>
-            {vehicleError ? <Text style={{ color: colors.danger, fontSize: 12 }}>{vehicleError}</Text> : null}
             </>}
             {vehicleError ? <Text style={{ color: colors.danger, fontSize: 12 }}>{vehicleError}</Text> : null}
             <Pressable disabled={saveVehicleMutation.isPending || (vehicleEditorMode === 'existing' && !selectedExistingVehicleId)} onPress={() => saveVehicleMutation.mutate()} style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: saveVehicleMutation.isPending ? 0.6 : 1 }]}>
@@ -1214,7 +1213,7 @@ export default function WashDetailsScreen() {
             <Text style={[styles.exportTitle, { color: colors.text }]}>{customerEditorMode === 'existing' ? 'Select existing customer' : customerEditorMode === 'new' ? 'Add customer' : 'Edit customer'}</Text>
             <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>{details?.customer && customerEditorMode === 'edit' ? 'C-' + String(details.customer.customer_number).padStart(4, '0') : 'Link a saved customer or add a new one to this wash.'}</Text>
             <View style={styles.editChoiceRow}>
-              {([{value:'edit' as const,label:'Edit linked'},{value:'existing' as const,label:'Select existing'},{value:'new' as const,label:'Add new'}] as const).map(option => <Pressable key={option.value} onPress={() => { setCustomerEditorMode(option.value); setCustomerError(null); if (option.value === 'existing') { setSelectedExistingCustomerId(null); setExistingCustomerSearch(''); } if (option.value === 'new') { setCustomerName(''); setCustomerPhone(''); } if (option.value === 'edit' && details?.customer) { setCustomerName(details.customer.name); setCustomerPhone(details.customer.phone ?? ''); } }}
+              {([{value:'edit' as const,label:'Edit linked'},{value:'existing' as const,label:'Select existing'},{value:'new' as const,label:'Add new'}] as const).filter(option => option.value !== 'edit' || Boolean(details?.customer)).map(option => <Pressable key={option.value} onPress={() => { setCustomerEditorMode(option.value); setCustomerError(null); if (option.value === 'existing') { setSelectedExistingCustomerId(null); setExistingCustomerSearch(''); } if (option.value === 'new') { setCustomerName(''); setCustomerPhone(''); } if (option.value === 'edit' && details?.customer) { setCustomerName(details.customer.name); setCustomerPhone(details.customer.phone ?? ''); } }}
                 style={[styles.editChoice, { backgroundColor: customerEditorMode === option.value ? colors.primary : colors.background, borderColor: colors.border }]}>
                 <Text style={{ color: customerEditorMode === option.value ? colors.onPrimary : colors.text, fontWeight: '700' }}>{option.label}</Text>
               </Pressable>)}
@@ -1238,7 +1237,6 @@ export default function WashDetailsScreen() {
             <Text style={[styles.fieldLabel, { color: colors.text }]}>Phone number</Text>
             <TextInput value={customerPhone} onChangeText={setCustomerPhone} keyboardType="phone-pad" placeholder="Phone number" placeholderTextColor={colors.mutedText}
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
-            {customerError ? <Text style={{ color: colors.danger, fontSize: 12 }}>{customerError}</Text> : null}
             </>}
             {customerError ? <Text style={{ color: colors.danger, fontSize: 12 }}>{customerError}</Text> : null}
             <Pressable disabled={saveCustomerMutation.isPending || (customerEditorMode === 'existing' && !selectedExistingCustomerId)} onPress={() => saveCustomerMutation.mutate()} style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: saveCustomerMutation.isPending ? 0.6 : 1 }]}>
