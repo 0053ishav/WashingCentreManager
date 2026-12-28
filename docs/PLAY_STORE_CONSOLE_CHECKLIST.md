@@ -18,9 +18,10 @@ This section tracks features that may affect the Android manifest or Play Consol
 
 | Feature | Current implementation / evidence | Android permission or access | Play Console action | Status |
 |---|---|---|---|---|
-| Pick a customer's phone contact | `expo-contacts` is a mobile dependency (`^58.0.12`). The app has a contact-selection feature. | Expected runtime contact access: `READ_CONTACTS`. Confirm the exact permission in the generated production manifest and runtime flow. | Declare contact access if requested by the final app. Explain that access is used only when the user chooses to pick a customer contact. | Verify generated manifest and permission prompt |
-| Download wash exports (PDF, TXT, CSV) | Android uses a local Expo native module backed by Android MediaStore to save directly into the public Downloads collection. | MediaStore Downloads API (Android 10+); no folder picker and no broad storage permission. | No broad storage permission declaration should be necessary. Do not request `MANAGE_EXTERNAL_STORAGE` for this feature. | Implemented in code; native build and device-test pending |
-| Generate PDF | `expo-print` creates a temporary PDF file, then the file is copied to the user-selected folder. | No special Play Console permission expected beyond the selected-folder flow. | No separate declaration expected. | Verify on production build |
+| Pick a customer's phone contact | `expo-contacts` is used in both New Customer and New Wash flows to select an individual contact. | Expected runtime contact access: `READ_CONTACTS`. Confirm the exact permission in the generated production manifest. | Declare contact access if present in the final app. Explain that access is used only when the user chooses to pick a customer contact. | Implemented; production manifest verification pending |
+| Download wash exports (PDF, TXT, CSV) | Android uses the local `wcm-direct-downloads` Expo native module backed by Android MediaStore to save directly into the public Downloads collection. All three export formats have been device-tested successfully after a native rebuild. | MediaStore Downloads API (Android 10+); no folder picker and no broad storage permission. | No broad storage permission declaration should be necessary. Do not request `MANAGE_EXTERNAL_STORAGE` for this feature. | Implemented and device-tested; production AAB manifest verification pending |
+| Generate PDF | `expo-print` creates a PDF which is saved by the direct Downloads native module. | No special Play Console permission expected for PDF generation or MediaStore Downloads saving. | No separate declaration expected. | Implemented; include in production AAB regression test |
+| Download completion notification | `wcm-direct-downloads` creates a download notification after a successful save when Android notifications are enabled. The app requests notification permission on Android 13+ (API 33+); older Android versions do not require the runtime notification prompt. Tapping the notification opens the exported file. | `android.permission.POST_NOTIFICATIONS` on Android 13+; runtime permission request. | Declare/disclose only as required by the final merged manifest and current Play Console forms. Explain that notifications confirm completed user-requested exports. | Implemented and device-tested after native rebuild; production manifest verification pending |
 | Share receipt | React Native share sheet is used for receipt sharing. | Android sharesheet / system handler; normally no broad storage permission. | No special declaration expected. | Existing feature; verify after release build |
 
 ### Permission verification procedure
@@ -35,7 +36,8 @@ Before submitting an AAB:
 
 **Final production manifest permissions (fill from generated manifest):**
 
-- [ ] `android.permission.READ_CONTACTS` — confirm whether present and required.
+- [ ] `android.permission.READ_CONTACTS` — confirm whether present and required for explicit contact selection.
+- [ ] `android.permission.POST_NOTIFICATIONS` — confirm whether present; required for runtime notification permission on Android 13+.
 - [ ] Other permissions: list exact permission names and why they are needed.
 - [ ] Confirm `MANAGE_EXTERNAL_STORAGE` is absent.
 - [ ] Confirm legacy broad storage permissions are absent unless a separately approved feature genuinely requires them.
@@ -151,8 +153,11 @@ The app currently uses provisioned accounts rather than public self-service regi
 - [ ] Upload the AAB to an internal testing track first.
 - [ ] Test sign-in for both authorized roles.
 - [ ] Test contact permission: deny, allow, and later revoke from Android Settings.
-- [ ] Test selecting one contact and saving the customer.
-- [ ] Test PDF, TXT, and CSV downloads; confirm the file appears in the chosen Downloads folder and opens correctly.
+- [ ] Test selecting one contact and saving the customer in both New Customer and New Wash flows.
+- [ ] Test notification permission on Android 13+: allow, deny, and revoke from Android Settings; confirm downloads still succeed when permission is denied.
+- [ ] Confirm Android 12 and below do not show an unnecessary runtime notification permission prompt.
+- [ ] Test download-completion notification after PDF, TXT, and CSV exports; tap each notification and confirm the correct file opens.
+- [ ] Test PDF, TXT, and CSV downloads; confirm the file appears in Downloads and opens correctly.
 - [ ] Test cancelling the folder picker; no false “download complete” message should appear.
 - [ ] Test sharing a receipt separately from downloading an export.
 - [ ] Test light/dark theme and supported Android screen sizes.
@@ -167,8 +172,10 @@ Add a row whenever a feature changes permissions, data collection, account acces
 
 | Date | Feature / dependency change | Possible Play Console impact | Follow-up |
 |---|---|---|---|
-| 2026-12-28 | Added / included `expo-contacts` for choosing a customer's phone contact | Contact permission and Data Safety / privacy-policy disclosure may be affected | Verify generated manifest, permission prompt, and exact contact data flow |
-| 2026-12-28 | Added `expo-file-system` and direct Android Downloads saving through MediaStore (local Expo native module) | Public Downloads write via MediaStore; no folder picker or broad storage permission | Build native app and verify PDF/TXT/CSV appear in Downloads on Android 10+ |
+| 2026-12-28 | Added / included `expo-contacts` for choosing a customer's phone contact in New Customer and New Wash | Contact permission and Data Safety / privacy-policy disclosure may be affected | Feature implemented; verify generated production manifest and exact contact data flow |
+| 2026-12-29 | Added Android download-completion notifications to `wcm-direct-downloads`, including Android 13+ notification permission request and tap-to-open file behaviour | `POST_NOTIFICATIONS` may be present in the final Android manifest; runtime permission handling and notification disclosure need review | Notification flow confirmed working after native rebuild; verify final production manifest and test allow/deny/revoked states |
+| 2026-12-29 | Confirmed direct Downloads saving for PDF, TXT, and CSV exports on device | MediaStore Downloads API; no broad storage permission should be needed | Device test passed after native rebuild; regression-test in production AAB |
+| 2026-12-28 | Added `expo-file-system` and direct Android Downloads saving through MediaStore (`wcm-direct-downloads` local Expo native module) | Public Downloads write via MediaStore; no folder picker or broad storage permission | PDF/TXT/CSV downloads subsequently device-tested successfully; verify final production manifest/AAB |
 
 ---
 
