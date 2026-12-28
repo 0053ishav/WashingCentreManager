@@ -25,12 +25,20 @@ insert into public.workspace_members (workspace_id, user_id, role, is_primary_ow
   ('30000000-0000-4000-8000-000000000001', 'test-removable-viewer', 'viewer', false),
   ('30000000-0000-4000-8000-000000000001', 'test-manager-actor', 'manager', false);
 
+-- Resolve fixture membership IDs before switching to the restricted authenticated role.
+select set_config('test.membership_viewer', (select id::text from public.workspace_members where user_id = 'test-promotable-viewer'), true);
+select set_config('test.membership_manager', (select id::text from public.workspace_members where user_id = 'test-promotable-manager'), true);
+select set_config('test.membership_removable_viewer', (select id::text from public.workspace_members where user_id = 'test-removable-viewer'), true);
+select set_config('test.membership_secondary_remove', (select id::text from public.workspace_members where user_id = 'test-secondary-owner-remove'), true);
+select set_config('test.membership_secondary', (select id::text from public.workspace_members where user_id = 'test-secondary-owner'), true);
+select set_config('test.membership_primary', (select id::text from public.workspace_members where user_id = 'test-primary-owner'), true);
+
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"test-secondary-owner","role":"authenticated"}', true);
 
 select extensions.lives_ok(
   $$select public.update_workspace_member_role(
-    (select id from public.workspace_members where user_id = 'test-promotable-viewer'),
+    current_setting('test.membership_viewer')::uuid,
     'manager'
   )$$,
   'Secondary owner can promote a viewer to manager'
@@ -38,7 +46,7 @@ select extensions.lives_ok(
 
 select extensions.lives_ok(
   $$select public.update_workspace_member_role(
-    (select id from public.workspace_members where user_id = 'test-promotable-manager'),
+    current_setting('test.membership_manager')::uuid,
     'viewer'
   )$$,
   'Secondary owner can demote a manager to viewer'
@@ -46,14 +54,14 @@ select extensions.lives_ok(
 
 select extensions.lives_ok(
   $$select public.remove_workspace_member(
-    (select id from public.workspace_members where user_id = 'test-removable-viewer')
+    current_setting('test.membership_removable_viewer')::uuid
   )$$,
   'Secondary owner can remove an ordinary member'
 );
 
 select extensions.throws_ok(
   $$select public.update_workspace_member_role(
-    (select id from public.workspace_members where user_id = 'test-promotable-manager'),
+    current_setting('test.membership_manager')::uuid,
     'owner'
   )$$,
   '42501',
@@ -63,7 +71,7 @@ select extensions.throws_ok(
 
 select extensions.throws_ok(
   $$select public.update_workspace_member_role(
-    (select id from public.workspace_members where user_id = 'test-secondary-owner-remove'),
+    current_setting('test.membership_secondary_remove')::uuid,
     'manager'
   )$$,
   '42501',
@@ -73,7 +81,7 @@ select extensions.throws_ok(
 
 select extensions.throws_ok(
   $$select public.remove_workspace_member(
-    (select id from public.workspace_members where user_id = 'test-secondary-owner-remove')
+    current_setting('test.membership_secondary_remove')::uuid
   )$$,
   '42501',
   null,
@@ -82,7 +90,7 @@ select extensions.throws_ok(
 
 select extensions.throws_ok(
   $$select public.update_workspace_member_role(
-    (select id from public.workspace_members where user_id = 'test-primary-owner'),
+    current_setting('test.membership_primary')::uuid,
     'manager'
   )$$,
   '42501',
@@ -92,7 +100,7 @@ select extensions.throws_ok(
 
 select extensions.throws_ok(
   $$select public.remove_workspace_member(
-    (select id from public.workspace_members where user_id = 'test-primary-owner')
+    current_setting('test.membership_primary')::uuid
   )$$,
   '42501',
   null,
@@ -103,7 +111,7 @@ select set_config('request.jwt.claims', '{"sub":"test-manager-actor","role":"aut
 
 select extensions.throws_ok(
   $$select public.update_workspace_member_role(
-    (select id from public.workspace_members where user_id = 'test-promotable-viewer'),
+    current_setting('test.membership_viewer')::uuid,
     'manager'
   )$$,
   '42501',
@@ -113,7 +121,7 @@ select extensions.throws_ok(
 
 select extensions.throws_ok(
   $$select public.remove_workspace_member(
-    (select id from public.workspace_members where user_id = 'test-removable-viewer')
+    current_setting('test.membership_removable_viewer')::uuid
   )$$,
   '42501',
   null,
@@ -124,7 +132,7 @@ select set_config('request.jwt.claims', '{"sub":"test-primary-owner","role":"aut
 
 select extensions.lives_ok(
   $$select public.update_workspace_member_role(
-    (select id from public.workspace_members where user_id = 'test-promotable-manager'),
+    current_setting('test.membership_manager')::uuid,
     'owner'
   )$$,
   'Primary owner can promote a manager to owner'
@@ -132,7 +140,7 @@ select extensions.lives_ok(
 
 select extensions.lives_ok(
   $$select public.update_workspace_member_role(
-    (select id from public.workspace_members where user_id = 'test-secondary-owner'),
+    current_setting('test.membership_secondary')::uuid,
     'manager'
   )$$,
   'Primary owner can demote a secondary owner'
@@ -140,14 +148,14 @@ select extensions.lives_ok(
 
 select extensions.lives_ok(
   $$select public.remove_workspace_member(
-    (select id from public.workspace_members where user_id = 'test-secondary-owner-remove')
+    current_setting('test.membership_secondary_remove')::uuid
   )$$,
   'Primary owner can remove a secondary owner'
 );
 
 select extensions.throws_ok(
   $$select public.update_workspace_member_role(
-    (select id from public.workspace_members where user_id = 'test-primary-owner'),
+    current_setting('test.membership_primary')::uuid,
     'manager'
   )$$,
   '42501',
@@ -157,7 +165,7 @@ select extensions.throws_ok(
 
 select extensions.throws_ok(
   $$select public.remove_workspace_member(
-    (select id from public.workspace_members where user_id = 'test-primary-owner')
+    current_setting('test.membership_primary')::uuid
   )$$,
   '42501',
   null,
@@ -166,7 +174,7 @@ select extensions.throws_ok(
 
 select extensions.throws_ok(
   $$select public.update_workspace_member_role(
-    (select id from public.workspace_members where user_id = 'test-promotable-viewer'),
+    current_setting('test.membership_viewer')::uuid,
     'not-a-role'
   )$$,
   '22023',
@@ -183,29 +191,17 @@ select extensions.is(
 );
 
 -- Direct table writes must not bypass the RPC authorization boundary.
-update public.workspace_members
-   set is_primary_owner = false
- where workspace_id = '30000000-0000-4000-8000-000000000001'
-   and user_id = 'test-primary-owner';
-
-select extensions.is(
-  (select count(*)::integer from public.workspace_members
-    where workspace_id = '30000000-0000-4000-8000-000000000001'
-      and user_id = 'test-primary-owner'
-      and is_primary_owner),
-  1,
+select extensions.throws_ok(
+  $update public.workspace_members set is_primary_owner = false where id = current_setting('test.membership_primary')::uuid$,
+  '42501',
+  null,
   'Authenticated users cannot directly clear the primary-owner flag'
 );
 
-delete from public.workspace_members
- where workspace_id = '30000000-0000-4000-8000-000000000001'
-   and user_id = 'test-primary-owner';
-
-select extensions.is(
-  (select count(*)::integer from public.workspace_members
-    where workspace_id = '30000000-0000-4000-8000-000000000001'
-      and user_id = 'test-primary-owner'),
-  1,
+select extensions.throws_ok(
+  $delete from public.workspace_members where id = current_setting('test.membership_primary')::uuid$,
+  '42501',
+  null,
   'Authenticated users cannot directly delete the primary owner membership'
 );
 
