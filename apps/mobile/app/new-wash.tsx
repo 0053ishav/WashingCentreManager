@@ -101,21 +101,36 @@ export default function NewWashScreen() {
     },
   });
 
-  const categoryIconsQuery = useQuery({
-    queryKey: ['workspace-vehicle-category-icons', workspaceId],
+  const vehicleCategoriesQuery = useQuery({
+    queryKey: ['workspace-vehicle-categories', workspaceId],
     enabled: Boolean(workspaceId),
     queryFn: async () => {
-      const { data, error } = await supabase.from('workspace_vehicle_categories').select('category_key, icon_key').eq('workspace_id', workspaceId!);
+      const { data, error } = await supabase.from('workspace_vehicle_categories')
+        .select('category_key, icon_key').eq('workspace_id', workspaceId!).order('category_key');
       if (error) throw error;
-      return Object.fromEntries((data ?? []).map((item) => [item.category_key, item.icon_key])) as Record<string, string>;
+      return data ?? [];
     },
   });
-  const categoryIcons = categoryIconsQuery.data ?? {};
-
-  const availableCategories = useMemo(
-    () => [...new Set((servicesQuery.data ?? []).flatMap((service) => service.vehicle_categories ?? []))],
-    [servicesQuery.data],
+  const categoryIcons = useMemo(
+    () => Object.fromEntries((vehicleCategoriesQuery.data ?? []).map((item) => [item.category_key, item.icon_key])) as Record<string, string>,
+    [vehicleCategoriesQuery.data],
   );
+
+  // Workspace categories are the source of truth. Include service categories as a
+  // compatibility fallback so older workspaces remain usable until categories are seeded.
+  const availableCategories = useMemo(() => {
+    const values = [
+      ...(vehicleCategoriesQuery.data ?? []).map((item) => item.category_key),
+      ...(servicesQuery.data ?? []).flatMap((service) => service.vehicle_categories ?? []),
+      'car', 'bike', 'other',
+    ];
+    const unique = new Map<string, string>();
+    for (const value of values) {
+      const key = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+      if (key && !unique.has(key)) unique.set(key, key);
+    }
+    return [...unique.values()];
+  }, [vehicleCategoriesQuery.data, servicesQuery.data]);
   const categoryServices = useMemo(
     () => (servicesQuery.data ?? []).filter((service) => service.vehicle_categories?.includes(category)),
     [category, servicesQuery.data],
@@ -244,7 +259,7 @@ export default function NewWashScreen() {
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}>
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[styles.container, { backgroundColor: colors.background }]} refreshControl={<RefreshControl refreshing={(servicesQuery.isRefetching || categoryIconsQuery.isRefetching) && !servicesQuery.isPending} onRefresh={() => void Promise.all([servicesQuery.refetch(), categoryIconsQuery.refetch()])} tintColor={colors.primary} colors={[colors.primary]}
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[styles.container, { backgroundColor: colors.background }]} refreshControl={<RefreshControl refreshing={(servicesQuery.isRefetching || vehicleCategoriesQuery.isRefetching) && !servicesQuery.isPending} onRefresh={() => void Promise.all([servicesQuery.refetch(), vehicleCategoriesQuery.refetch()])} tintColor={colors.primary} colors={[colors.primary]}
             progressBackgroundColor={colors.surface} />}>
         <View style={styles.navigationHeader}>
           <Pressable
