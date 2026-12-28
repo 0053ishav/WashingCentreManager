@@ -36,6 +36,8 @@ export default function VehiclesScreen() {
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
   const [registration, setRegistration] = useState('');
   const [category, setCategory] = useState('car');
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [addingCategory, setAddingCategory] = useState(false);
   const [model, setModel] = useState('');
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
@@ -71,7 +73,7 @@ export default function VehiclesScreen() {
     enabled: Boolean(workspaceId),
     queryFn: async () => {
       const { data, error } = await supabase.from('workspace_vehicle_categories')
-        .select('category_key').eq('workspace_id', workspaceId!);
+        .select('category_key').eq('workspace_id', workspaceId!).order('category_key');
       if (error) throw error;
       return [...new Set(['car', 'bike', 'other', ...(data ?? []).map(item => item.category_key)])];
     },
@@ -120,6 +122,35 @@ export default function VehiclesScreen() {
     setNotes(vehicle.notes ?? '');
     setModalVisible(true);
   }
+
+  const addCategory = async () => {
+    const categoryKey = newCategoryName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    if (!categoryKey) {
+      setDialog({ title: 'Enter a category name', message: 'Category name cannot be empty.' });
+      return;
+    }
+    if ((categoriesQuery.data ?? []).includes(categoryKey)) {
+      setDialog({ title: 'Category already exists', message: 'Choose the existing category from the list.' });
+      return;
+    }
+    if (!workspaceId) return;
+    setAddingCategory(true);
+    try {
+      const { error } = await supabase.from('workspace_vehicle_categories').insert({
+        workspace_id: workspaceId,
+        category_key: categoryKey,
+        icon_key: 'car-front',
+      });
+      if (error) throw error;
+      setCategory(categoryKey);
+      setNewCategoryName('');
+      await queryClient.invalidateQueries({ queryKey: ['vehicle-form-categories', workspaceId] });
+    } catch (error) {
+      setDialog({ title: 'Could not add category', message: error instanceof Error ? error.message : 'Please try again.' });
+    } finally {
+      setAddingCategory(false);
+    }
+  };
 
   const save = useMutation({
     mutationFn: async () => {
@@ -317,10 +348,33 @@ export default function VehiclesScreen() {
               <View style={styles.field}>
                 <Text style={[styles.label, { color: colors.text }]}>Vehicle category</Text>
                 <View style={styles.choices}>{(categoriesQuery.data ?? ['car', 'bike', 'other']).map(value => (
-                  <Pressable key={value} onPress={() => setCategory(value)} style={[styles.choice, { backgroundColor: category === value ? colors.primary : colors.background, borderColor: colors.border }]}>
-                    <Text style={{ color: category === value ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '700' }}>{value[0].toUpperCase() + value.slice(1)}</Text>
+                  <Pressable key={value} onPress={() => setCategory(value)} accessibilityRole="radio" accessibilityState={{ checked: category === value }} style={[styles.choice, { backgroundColor: category === value ? colors.primary : colors.background, borderColor: category === value ? colors.primary : colors.border }]}>
+                    <Text style={{ color: category === value ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '700' }}>{value.split('_').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ')}</Text>
                   </Pressable>
                 ))}</View>
+                {activeMembership?.role === 'owner' ? (
+                  <View style={styles.addCategoryRow}>
+                    <TextInput
+                      value={newCategoryName}
+                      onChangeText={setNewCategoryName}
+                      placeholder="New category name"
+                      placeholderTextColor={colors.mutedText}
+                      editable={!addingCategory}
+                      returnKeyType="done"
+                      onSubmitEditing={() => void addCategory()}
+                      style={[styles.categoryInput, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={addingCategory || !newCategoryName.trim()}
+                      onPress={() => void addCategory()}
+                      style={[styles.addCategoryButton, { backgroundColor: colors.primary, opacity: addingCategory || !newCategoryName.trim() ? 0.55 : 1 }]}
+                    >
+                      {addingCategory ? <ActivityIndicator color={colors.onPrimary} size="small" /> : <Text style={{ color: colors.onPrimary, fontSize: 12, fontWeight: '800' }}>Add</Text>}
+                    </Pressable>
+                  </View>
+                ) : null}
+                {categoriesQuery.error ? <Text style={{ color: colors.danger, fontSize: 11 }}>Couldn't load saved categories.</Text> : null}
               </View>
               <View style={styles.field}>
                 <Text style={[styles.label, { color: colors.text }]}>Make / model</Text>
@@ -404,6 +458,9 @@ const styles = StyleSheet.create({
   input: { minHeight: 48, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, fontSize: 15 },
   notesInput: { minHeight: 90, paddingTop: 12, textAlignVertical: 'top' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  addCategoryRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  categoryInput: { flex: 1, minHeight: 42, borderWidth: 1, borderRadius: 9, paddingHorizontal: 11, fontSize: 13 },
+  addCategoryButton: { minWidth: 64, minHeight: 42, borderRadius: 9, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   choice: { minHeight: 38, borderWidth: 1, borderRadius: 9, paddingHorizontal: 11, paddingVertical: 8, justifyContent: 'center' },
   saveButton: { minHeight: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   dialogBackdrop: { flex: 1, backgroundColor: '#00000088', justifyContent: 'center', padding: 24 },
