@@ -155,6 +155,11 @@ export default function WashDetailsScreen() {
   const [editVehicleId, setEditVehicleId] = useState<string | null>(null);
   const [editCustomerSearch, setEditCustomerSearch] = useState('');
   const [editVehicleSearch, setEditVehicleSearch] = useState('');
+  const [editCustomerMode, setEditCustomerMode] = useState<'walk-in' | 'existing' | 'new'>('walk-in');
+  const [editNewCustomerName, setEditNewCustomerName] = useState('');
+  const [editNewCustomerPhone, setEditNewCustomerPhone] = useState('');
+  const [editCustomerDropdownOpen, setEditCustomerDropdownOpen] = useState(false);
+  const [editVehicleDropdownOpen, setEditVehicleDropdownOpen] = useState(false);
   const [editRegistration, setEditRegistration] = useState('');
   const [editStatus, setEditStatus] = useState<WashStatus>('pending');
   const [editPaymentReceived, setEditPaymentReceived] = useState(false);
@@ -355,13 +360,22 @@ export default function WashDetailsScreen() {
       if (!Number.isFinite(price) || price < 0) throw new Error('Enter a valid wash amount.');
       if (price + 0.001 < paidTotal) throw new Error('Wash amount cannot be lower than payments already recorded.');
 
+      let nextCustomerId = editCustomerMode === 'walk-in' ? null : editCustomerId;
+      if (editCustomerMode === 'new') {
+        const name = editNewCustomerName.trim();
+        if (!name) throw new Error('Enter a customer name.');
+        const { data: createdCustomer, error: customerError } = await supabase.from('customers').insert({ workspace_id: workspaceId, name, phone: editNewCustomerPhone.trim() || null }).select('id').single();
+        if (customerError) throw customerError;
+        nextCustomerId = createdCustomer.id;
+      }
+
       let nextVehicleId = editVehicleId;
       if (!nextVehicleId && editRegistration.trim()) {
         const { data: createdVehicle, error: vehicleError } = await supabase.from('vehicles').insert({
           workspace_id: workspaceId,
           registration_number: editRegistration.trim().toUpperCase(),
           vehicle_category: editCategory,
-          customer_id: editCustomerId,
+          customer_id: nextCustomerId,
         }).select('id').single();
         if (vehicleError) throw vehicleError;
         nextVehicleId = createdVehicle.id;
@@ -372,7 +386,7 @@ export default function WashDetailsScreen() {
         price,
         notes: editNotes.trim() || null,
         vehicle_category: editCategory,
-        customer_id: editCustomerId,
+        customer_id: nextCustomerId,
         vehicle_id: nextVehicleId,
         status: editStatus,
         completed_at: editStatus === 'completed' ? (details.wash.completed_at ?? new Date().toISOString()) : null,
@@ -394,6 +408,7 @@ export default function WashDetailsScreen() {
       await Promise.all([
         invalidateWashData(),
         queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['customers', workspaceId] }),
       ]);
     },
     onError: error => setEditError(error instanceof Error ? error.message : 'Could not update wash.'),
@@ -698,9 +713,17 @@ export default function WashDetailsScreen() {
     setEditPrice(String(details.wash.price));
     setEditNotes(details.wash.notes ?? '');
     setEditCategory(details.wash.vehicle_category ?? 'car');
-    setEditCustomerId(details.wash.customer_id ?? details.vehicle?.customer_id ?? null);
+    const linkedCustomerId = details.wash.customer_id ?? details.vehicle?.customer_id ?? null;
+    setEditCustomerId(linkedCustomerId);
+    setEditCustomerMode(linkedCustomerId ? 'existing' : 'walk-in');
+    setEditNewCustomerName('');
+    setEditNewCustomerPhone('');
+    setEditCustomerSearch('');
+    setEditVehicleSearch('');
+    setEditCustomerDropdownOpen(false);
+    setEditVehicleDropdownOpen(false);
     setEditVehicleId(details.wash.vehicle_id);
-    setEditRegistration('');
+    setEditRegistration(details.vehicle?.registration_number ?? '');
     setEditStatus(details.wash.status);
     setEditPaymentReceived(false);
     setEditVehicleDetailsExpanded(false);
@@ -945,41 +968,80 @@ export default function WashDetailsScreen() {
                 </Pressable> : null}
               </View>
               {editingWash ? <View style={[styles.editWashForm, { borderColor: colors.border, backgroundColor: colors.background }]}>
-                <Text style={[styles.fieldLabel, { color: colors.text }]}>Customer (optional)</Text>
-                <TextInput value={editCustomerSearch} onChangeText={setEditCustomerSearch} placeholder="Search customer no., name or phone" placeholderTextColor={colors.mutedText}
-                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
+                <Text style={[styles.fieldLabel, { color: colors.text }]}>Customer</Text>
                 <View style={styles.editChoiceRow}>
-                  <Pressable onPress={() => { setEditCustomerId(null); setEditVehicleId(null); }} style={[styles.editChoice, { backgroundColor: editCustomerId === null ? colors.primary : colors.surface, borderColor: colors.border }]}>
-                    <Text style={{ color: editCustomerId === null ? colors.onPrimary : colors.text, fontWeight: '700' }}>Walk-in</Text>
+                  <Pressable onPress={() => { setEditCustomerMode('walk-in'); setEditCustomerId(null); setEditCustomerDropdownOpen(false); }}
+                    style={[styles.editChoice, { backgroundColor: editCustomerMode === 'walk-in' ? colors.primary : colors.surface, borderColor: colors.border }]}>
+                    <Text style={{ color: editCustomerMode === 'walk-in' ? colors.onPrimary : colors.text, fontWeight: '700' }}>Walk-in</Text>
                   </Pressable>
-                  {(editCustomersQuery.data ?? []).filter(customer => !editCustomerSearch.trim() || ('C-' + String(customer.customer_number).padStart(4, '0')).toLowerCase().includes(editCustomerSearch.trim().toLowerCase()) || customer.name.toLowerCase().includes(editCustomerSearch.trim().toLowerCase()) || (customer.phone ?? '').includes(editCustomerSearch.trim())).slice(0, 8).map(customer => <Pressable key={customer.id} onPress={() => { setEditCustomerId(customer.id); setEditCustomerSearch(''); }}
-                    style={[styles.editChoice, { backgroundColor: editCustomerId === customer.id ? colors.primary : colors.surface, borderColor: colors.border }]}>
-                    <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'C-' + String(customer.customer_number).padStart(4, '0')}</Text>
-                     <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{customer.name}</Text>
-                    {customer.phone ? <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{customer.phone}</Text> : null}
-                  </Pressable>)}
+                  <Pressable onPress={() => { setEditCustomerMode('existing'); setEditCustomerDropdownOpen(value => !value); }}
+                    style={[styles.editChoice, { backgroundColor: editCustomerMode === 'existing' ? colors.primary : colors.surface, borderColor: colors.border }]}>
+                    <Text style={{ color: editCustomerMode === 'existing' ? colors.onPrimary : colors.text, fontWeight: '700' }}>Existing customer</Text>
+                  </Pressable>
+                  <Pressable onPress={() => { setEditCustomerMode('new'); setEditCustomerDropdownOpen(false); setEditNewCustomerName(''); setEditNewCustomerPhone(''); }}
+                    style={[styles.editChoice, { backgroundColor: editCustomerMode === 'new' ? colors.primary : colors.surface, borderColor: colors.border }]}>
+                    <Text style={{ color: editCustomerMode === 'new' ? colors.onPrimary : colors.text, fontWeight: '700' }}>New customer</Text>
+                  </Pressable>
                 </View>
+                {editCustomerMode === 'existing' && editCustomerDropdownOpen ? <>
+                  <TextInput value={editCustomerSearch} onChangeText={setEditCustomerSearch} placeholder="Search customer no., name or phone" placeholderTextColor={colors.mutedText}
+                    style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
+                  <View style={{ gap: 6 }}>
+                    {(editCustomersQuery.data ?? []).filter(customer => !editCustomerSearch.trim() || ('C-' + String(customer.customer_number).padStart(4, '0')).toLowerCase().includes(editCustomerSearch.trim().toLowerCase()) || customer.name.toLowerCase().includes(editCustomerSearch.trim().toLowerCase()) || (customer.phone ?? '').includes(editCustomerSearch.trim())).slice(0, 8).map(customer => <Pressable key={customer.id} onPress={() => { setEditCustomerId(customer.id); setEditCustomerSearch(''); setEditCustomerDropdownOpen(false); }}
+                      style={[styles.editChoice, { alignItems: 'flex-start', backgroundColor: editCustomerId === customer.id ? colors.primary : colors.surface, borderColor: colors.border }]}>
+                      <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'C-' + String(customer.customer_number).padStart(4, '0')}</Text>
+                      <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{customer.name}</Text>
+                      {customer.phone ? <Text style={{ color: editCustomerId === customer.id ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{customer.phone}</Text> : null}
+                    </Pressable>)}
+                  </View>
+                </> : null}
+                {editCustomerMode === 'new' ? <>
+                  <TextInput value={editNewCustomerName} onChangeText={setEditNewCustomerName} placeholder="Customer name *" placeholderTextColor={colors.mutedText}
+                    style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
+                  <TextInput value={editNewCustomerPhone} onChangeText={setEditNewCustomerPhone} keyboardType="phone-pad" placeholder="Phone number (optional)" placeholderTextColor={colors.mutedText}
+                    style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
+                </> : null}
 
-                <Text style={[styles.fieldLabel, { color: colors.text }]}>Saved vehicle (optional)</Text>
-                <TextInput value={editVehicleSearch} onChangeText={setEditVehicleSearch} placeholder="Search vehicle no., registration or model" placeholderTextColor={colors.mutedText}
+                <Text style={[styles.fieldLabel, { color: colors.text }]}>Vehicle registration</Text>
+                <TextInput value={editRegistration} onChangeText={value => { setEditRegistration(value.toUpperCase()); if (value.trim()) setEditVehicleId(null); }}
+                  autoCapitalize="characters" placeholder="HR05 AB 1234" placeholderTextColor={colors.mutedText}
                   style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
-                <View style={styles.editChoiceRow}>
-                  <Pressable onPress={() => { setEditVehicleId(null); setEditRegistration(''); }} style={[styles.editChoice, { backgroundColor: editVehicleId === null ? colors.primary : colors.surface, borderColor: colors.border }]}>
-                    <Text style={{ color: editVehicleId === null ? colors.onPrimary : colors.text, fontWeight: '700' }}>New / walk-in vehicle</Text>
-                  </Pressable>
-                  {(editVehiclesQuery.data ?? []).filter(vehicle => (!vehicle.vehicle_category || vehicle.vehicle_category === editCategory) &&
-                    (!editVehicleSearch.trim() || ('V-' + String(vehicle.vehicle_number).padStart(4, '0')).toLowerCase().includes(editVehicleSearch.trim().toLowerCase()) || (vehicle.registration_number ?? '').toLowerCase().includes(editVehicleSearch.trim().toLowerCase()) || (vehicle.make_model ?? '').toLowerCase().includes(editVehicleSearch.trim().toLowerCase()))).slice(0, 8).map(vehicle => <Pressable key={vehicle.id}
-                    onPress={() => { setEditVehicleId(vehicle.id); setEditRegistration(''); setEditVehicleSearch(''); if (vehicle.vehicle_category) setEditCategory(vehicle.vehicle_category); if (vehicle.customer_id) setEditCustomerId(vehicle.customer_id); }}
-                    style={[styles.editChoice, { backgroundColor: editVehicleId === vehicle.id ? colors.primary : colors.surface, borderColor: colors.border }]}>
-                    <Text style={{ color: editVehicleId === vehicle.id ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'V-' + String(vehicle.vehicle_number).padStart(4, '0')}</Text>
-                     <Text style={{ color: editVehicleId === vehicle.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{vehicle.registration_number || vehicle.make_model || 'Saved vehicle'}</Text>
-                    {vehicle.make_model && vehicle.registration_number ? <Text style={{ color: editVehicleId === vehicle.id ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{vehicle.make_model}</Text> : null}
-                  </Pressable>)}
-                </View>
+                <Pressable onPress={() => { setEditVehicleDropdownOpen(value => !value); setEditVehicleSearch(''); }}
+                  style={[styles.editDetailsToggle, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <Text style={[styles.fieldLabel, { color: colors.primary, flex: 1 }]}>
+                    {editVehicleDropdownOpen ? 'Close vehicle list' : editVehicleId ? 'Change saved vehicle' : 'Select existing vehicle'}
+                  </Text>
+                </Pressable>
+                {editVehicleDropdownOpen ? <>
+                  <TextInput value={editVehicleSearch} onChangeText={setEditVehicleSearch} placeholder="Search vehicle no., registration or model" placeholderTextColor={colors.mutedText}
+                    style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
+                  <View style={{ gap: 6 }}>
+                    {(editVehiclesQuery.data ?? []).filter(vehicle => (!vehicle.vehicle_category || vehicle.vehicle_category === editCategory) &&
+                      (!editVehicleSearch.trim() || ('V-' + String(vehicle.vehicle_number).padStart(4, '0')).toLowerCase().includes(editVehicleSearch.trim().toLowerCase()) || (vehicle.registration_number ?? '').toLowerCase().includes(editVehicleSearch.trim().toLowerCase()) || (vehicle.make_model ?? '').toLowerCase().includes(editVehicleSearch.trim().toLowerCase()))).slice(0, 8).map(vehicle => <Pressable key={vehicle.id}
+                      onPress={() => {
+                        setEditVehicleId(vehicle.id);
+                        setEditRegistration(vehicle.registration_number ?? '');
+                        setEditVehicleSearch('');
+                        setEditVehicleDropdownOpen(false);
+                        if (vehicle.vehicle_category && vehicle.vehicle_category !== editCategory) {
+                          setEditCategory(vehicle.vehicle_category);
+                          setEditServiceName('');
+                          setEditPrice('');
+                        }
+                        if (vehicle.customer_id) { setEditCustomerId(vehicle.customer_id); setEditCustomerMode('existing'); }
+                      }}
+                      style={[styles.editChoice, { alignItems: 'flex-start', backgroundColor: editVehicleId === vehicle.id ? colors.primary : colors.surface, borderColor: colors.border }]}>
+                      <Text style={{ color: editVehicleId === vehicle.id ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'V-' + String(vehicle.vehicle_number).padStart(4, '0')}</Text>
+                      <Text style={{ color: editVehicleId === vehicle.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{vehicle.registration_number || 'No registration'} · {vehicle.make_model || label(vehicle.vehicle_category)}</Text>
+                    </Pressable>)}
+                    {!((editVehiclesQuery.data ?? []).some(vehicle => (!vehicle.vehicle_category || vehicle.vehicle_category === editCategory) &&
+                      (!editVehicleSearch.trim() || ('V-' + String(vehicle.vehicle_number).padStart(4, '0')).toLowerCase().includes(editVehicleSearch.trim().toLowerCase()) || (vehicle.registration_number ?? '').toLowerCase().includes(editVehicleSearch.trim().toLowerCase()) || (vehicle.make_model ?? '').toLowerCase().includes(editVehicleSearch.trim().toLowerCase())))) ? <Text style={[styles.muted, { color: colors.mutedText }]}>No matching saved vehicles.</Text> : null}
+                  </View>
+                </> : null}
 
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>1. Vehicle category</Text>
                 <View style={styles.editChoiceRow}>
-                  {[...new Set(['car', 'bike', 'other', ...(editServicesQuery.data ?? []).flatMap(service => service.vehicle_categories ?? [])])].map(category => <Pressable key={category} onPress={() => { setEditCategory(category); setEditServiceName(''); }}
+                  {[...new Set((editServicesQuery.data ?? []).flatMap(service => service.vehicle_categories ?? []))].map(category => <Pressable key={category} onPress={() => { setEditCategory(category); setEditVehicleId(null); setEditServiceName(''); setEditPrice(''); }}
                     style={[styles.editChoice, { backgroundColor: editCategory === category ? colors.primary : colors.surface, borderColor: colors.border }]}>
                     <Text style={{ color: editCategory === category ? colors.onPrimary : colors.text, fontWeight: '700' }}>{label(category)}</Text>
                   </Pressable>)}
