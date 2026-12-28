@@ -614,13 +614,8 @@ export default function WashDetailsScreen() {
         ? await requestPermission()
         : { granted: false, canAskAgain: true };
 
-      await DirectDownloads.saveToDownloads(
-        filename,
-        mimeType,
-        content,
-        isBase64,
-        notificationPermission.granted === true,
-      );
+      // Keep the four-argument native API compatible with already-installed builds.
+      await DirectDownloads.saveToDownloads(filename, mimeType, content, isBase64);
 
       if (!supportsPermissionRequest) {
         setAppAlert({
