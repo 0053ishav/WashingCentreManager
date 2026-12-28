@@ -5,6 +5,7 @@ import { SymbolView } from 'expo-symbols';
 import * as Print from 'expo-print';
 import * as FileSystem from 'expo-file-system/legacy';
 import DirectDownloads from 'wcm-direct-downloads';
+import { AppAlert, type AppAlertConfig } from '@/components/AppAlert';
 import {
   ActivityIndicator,
   Alert,
@@ -149,6 +150,7 @@ export default function WashDetailsScreen() {
   const [reversalReason, setReversalReason] = useState('');
   const [editingWash, setEditingWash] = useState(false);
   const [exportModalVisible, setExportModalVisible] = useState(false);
+  const [appAlert, setAppAlert] = useState<AppAlertConfig | null>(null);
   const [editServiceName, setEditServiceName] = useState('');
   const [editPrice, setEditPrice] = useState('');
   const [editNotes, setEditNotes] = useState('');
@@ -614,14 +616,14 @@ export default function WashDetailsScreen() {
   const saveExportFile = async (filename: string, content: string, mimeType: string, isBase64 = false) => {
     if (Platform.OS === 'android') {
       await DirectDownloads.saveToDownloads(filename, mimeType, content, isBase64);
-      Alert.alert('Download complete', filename + ' saved to Downloads.');
+      setAppAlert({ title: 'Download complete', message: filename + ' saved to Downloads.', variant: 'success' });
       return true;
     }
     if (!FileSystem.documentDirectory) throw new Error('A local documents folder is unavailable on this device.');
     await FileSystem.writeAsStringAsync(FileSystem.documentDirectory + filename, content, {
       encoding: isBase64 ? FileSystem.EncodingType.Base64 : FileSystem.EncodingType.UTF8,
     });
-    Alert.alert('Saved', filename + ' saved to app documents.');
+    setAppAlert({ title: 'File saved', message: filename + ' saved to app documents.', variant: 'success' });
     return true;
   };
   const exportWash = async (format: 'txt' | 'csv' | 'pdf') => {
@@ -720,7 +722,7 @@ export default function WashDetailsScreen() {
     ];
     await saveExportFile(filename, rows.map(row => row.map(cell).join(',')).join('\n'), 'text/csv');
     } catch (error) {
-      Alert.alert('Could not download file', error instanceof Error ? error.message : 'Please try again.');
+      setAppAlert({ title: 'Could not download file', message: error instanceof Error ? error.message : 'Please try again.', variant: 'error' });
     }
   };
   const showExportOptions = () => setExportModalVisible(true);
@@ -1340,6 +1342,7 @@ export default function WashDetailsScreen() {
           </View>
         </View>
       </Modal>
+      <AppAlert alert={appAlert} onDismiss={() => setAppAlert(null)} />
     </SafeAreaView>
   );
 }
