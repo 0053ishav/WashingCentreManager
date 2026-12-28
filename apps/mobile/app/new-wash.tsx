@@ -24,6 +24,10 @@ function categoryLabel(value: string) {
   return value.split('_').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
 }
 
+function normalizeCategoryKey(value: string) {
+  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+}
+
 export default function NewWashScreen() {
   const router = useRouter();
   const supabase = useSupabase();
@@ -126,13 +130,14 @@ export default function NewWashScreen() {
     ];
     const unique = new Map<string, string>();
     for (const value of values) {
-      const key = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+      const key = normalizeCategoryKey(value);
       if (key && !unique.has(key)) unique.set(key, key);
     }
     return [...unique.values()];
   }, [vehicleCategoriesQuery.data, servicesQuery.data]);
   const categoryServices = useMemo(
-    () => (servicesQuery.data ?? []).filter((service) => service.vehicle_categories?.includes(category)),
+    () => (servicesQuery.data ?? []).filter((service) =>
+      service.vehicle_categories?.some((serviceCategory) => normalizeCategoryKey(serviceCategory) === category)),
     [category, servicesQuery.data],
   );
   const selectedService = useMemo(
@@ -145,7 +150,7 @@ export default function NewWashScreen() {
   }, [customerSearch, customersQuery.data]);
   const filteredVehicles = useMemo(() => {
     const search = vehicleSearch.trim().toLowerCase();
-    return (vehiclesQuery.data ?? []).filter((vehicle) => (!vehicle.vehicle_category || vehicle.vehicle_category === category) &&
+    return (vehiclesQuery.data ?? []).filter((vehicle) => (!vehicle.vehicle_category || normalizeCategoryKey(vehicle.vehicle_category) === category) &&
       (!search || ('V-' + String(vehicle.vehicle_number).padStart(4, '0')).toLowerCase().includes(search) || (vehicle.registration_number ?? '').toLowerCase().includes(search) || (vehicle.make_model ?? '').toLowerCase().includes(search))).slice(0, 8);
   }, [category, vehicleSearch, vehiclesQuery.data]);
 
@@ -308,7 +313,7 @@ export default function NewWashScreen() {
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
             {filteredVehicles.map(v => <Pressable key={v.id} onPress={() => {
               setVehicleId(v.id);
-              if (v.vehicle_category) setCategory(v.vehicle_category);
+              if (v.vehicle_category) setCategory(normalizeCategoryKey(v.vehicle_category));
               setRegistrationNumber(v.registration_number ?? '');
               if (v.customer_id) setCustomerId(v.customer_id);
               setVehicleSearch('');
@@ -459,7 +464,7 @@ export default function NewWashScreen() {
               </View>
               <View style={{ flex: 1, gap: 3 }}>
                 <Text style={[styles.serviceName, { color: colors.text }]}>{service.name}</Text>
-                {service.vehicle_categories.includes('car') ? (
+                {service.vehicle_categories.some((value) => normalizeCategoryKey(value) === 'car') ? (
                   <Text style={[styles.subtitle, { color: colors.mutedText }]}>
                     Sizes: {service.car_sizes.length ? service.car_sizes.map(categoryLabel).join(', ') : 'All sizes'} · Colours: {service.car_colors.length ? service.car_colors.map(categoryLabel).join(', ') : 'All colours'}
                   </Text>
