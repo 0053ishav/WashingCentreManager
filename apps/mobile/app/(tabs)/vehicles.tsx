@@ -75,7 +75,14 @@ export default function VehiclesScreen() {
       const { data, error } = await supabase.from('workspace_vehicle_categories')
         .select('category_key').eq('workspace_id', workspaceId!).order('category_key');
       if (error) throw error;
-      return [...new Set(['car', 'bike', 'other', ...(data ?? []).map(item => item.category_key)])];
+      // Normalize category keys before rendering so legacy values such as "Car",
+      // "car", and " CAR " appear as one selectable category.
+      const unique = new Map<string, string>();
+      for (const value of ['car', 'bike', 'other', ...(data ?? []).map(item => item.category_key)]) {
+        const key = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+        if (key && !unique.has(key)) unique.set(key, key);
+      }
+      return [...unique.values()];
     },
   });
   const historyQuery = useQuery({
@@ -129,7 +136,7 @@ export default function VehiclesScreen() {
       setDialog({ title: 'Enter a category name', message: 'Category name cannot be empty.' });
       return;
     }
-    if ((categoriesQuery.data ?? []).includes(categoryKey)) {
+    if ((categoriesQuery.data ?? []).some(value => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') === categoryKey)) {
       setDialog({ title: 'Category already exists', message: 'Choose the existing category from the list.' });
       return;
     }
