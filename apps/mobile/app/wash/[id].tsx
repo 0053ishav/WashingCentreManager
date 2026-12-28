@@ -233,7 +233,7 @@ export default function WashDetailsScreen() {
         vehicle = data as Vehicle | null;
       }
 
-      const customerId = washData.customer_id ?? vehicle?.customer_id ?? null;
+      const customerId = washData.customer_id ?? null;
       let customer: Customer | null = null;
       if (customerId) {
         const { data, error } = await supabase
@@ -482,6 +482,34 @@ export default function WashDetailsScreen() {
     onError: error => setVehicleError(error instanceof Error ? error.message : 'Could not update vehicle.'),
   });
 
+  const unlinkVehicle = () => {
+    if (!workspaceId || !id || !details?.vehicle) return;
+    Alert.alert(
+      'Unlink vehicle?',
+      'This will remove the vehicle from this wash only. The saved vehicle and its history will remain.',
+      [
+        { text: 'Keep vehicle', style: 'cancel' },
+        {
+          text: 'Unlink',
+          style: 'destructive',
+          onPress: async () => {
+            const { error } = await supabase.from('wash_records').update({ vehicle_id: null })
+              .eq('id', id).eq('workspace_id', workspaceId);
+            if (error) {
+              Alert.alert('Could not unlink vehicle', error.message);
+              return;
+            }
+            await Promise.all([
+              invalidateWashData(),
+              queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] }),
+              queryClient.invalidateQueries({ queryKey: ['vehicle-history', workspaceId] }),
+            ]);
+          },
+        },
+      ],
+    );
+  };
+
   const openEditCustomer = () => {
     if (!details) return;
     setCustomerName(details.customer?.name ?? '');
@@ -537,6 +565,34 @@ export default function WashDetailsScreen() {
     },
     onError: error => setCustomerError(error instanceof Error ? error.message : 'Could not save customer.'),
   });
+
+  const unlinkCustomer = () => {
+    if (!workspaceId || !id || !details?.customer) return;
+    Alert.alert(
+      'Unlink customer?',
+      'This will remove the customer from this wash only. The saved customer and their history will remain.',
+      [
+        { text: 'Keep customer', style: 'cancel' },
+        {
+          text: 'Unlink',
+          style: 'destructive',
+          onPress: async () => {
+            const { error } = await supabase.from('wash_records').update({ customer_id: null })
+              .eq('id', id).eq('workspace_id', workspaceId);
+            if (error) {
+              Alert.alert('Could not unlink customer', error.message);
+              return;
+            }
+            await Promise.all([
+              invalidateWashData(),
+              queryClient.invalidateQueries({ queryKey: ['customers', workspaceId] }),
+              queryClient.invalidateQueries({ queryKey: ['customer-history', workspaceId] }),
+            ]);
+          },
+        },
+      ],
+    );
+  };
 
   const receiptText = () => {
     if (!details) return '';
@@ -850,10 +906,16 @@ export default function WashDetailsScreen() {
             <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>Vehicle</Text>
-                {canManage ? <Pressable accessibilityRole="button" accessibilityLabel="Edit vehicle details" onPress={openEditVehicle}
-                  style={[styles.iconButton, { width: 34, height: 34, backgroundColor: colors.background, borderColor: colors.border }]}>
-                  <SymbolView name={{ ios: 'pencil', android: 'edit' }} size={16} tintColor={colors.primary} />
-                </Pressable> : null}
+                {canManage ? <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Edit vehicle details" onPress={openEditVehicle}
+                    style={[styles.iconButton, { width: 34, height: 34, backgroundColor: colors.background, borderColor: colors.border }]}>
+                    <SymbolView name={{ ios: 'pencil', android: 'edit' }} size={16} tintColor={colors.primary} />
+                  </Pressable>
+                  {details.vehicle ? <Pressable accessibilityRole="button" accessibilityLabel="Unlink vehicle from this wash" onPress={unlinkVehicle}
+                    style={[styles.iconButton, { width: 34, height: 34, backgroundColor: colors.background, borderColor: colors.border }]}>
+                    <SymbolView name={{ ios: 'trash', android: 'delete' }} size={16} tintColor={colors.danger} />
+                  </Pressable> : null}
+                </View> : null}
               </View>
               <InfoLine label="Vehicle category" value={label(details.wash.vehicle_category)} colors={colors} />
               <InfoLine label="Vehicle number" value={details.vehicle ? "V-" + String(details.vehicle.vehicle_number).padStart(4, "0") : "Not linked"} colors={colors} />
@@ -861,10 +923,16 @@ export default function WashDetailsScreen() {
               <InfoLine label="Make / model" value={details.vehicle?.make_model || 'Not added'} colors={colors} />
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>Customer</Text>
-                {canManage ? <Pressable accessibilityRole="button" accessibilityLabel={details.customer ? "Edit customer details" : "Add customer details"} onPress={openEditCustomer}
-                  style={[styles.iconButton, { width: 34, height: 34, backgroundColor: colors.background, borderColor: colors.border }]}>
-                  <SymbolView name={{ ios: 'pencil', android: 'edit' }} size={16} tintColor={colors.primary} />
-                </Pressable> : null}
+                {canManage ? <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={details.customer ? "Edit customer details" : "Add customer details"} onPress={openEditCustomer}
+                    style={[styles.iconButton, { width: 34, height: 34, backgroundColor: colors.background, borderColor: colors.border }]}>
+                    <SymbolView name={{ ios: 'pencil', android: 'edit' }} size={16} tintColor={colors.primary} />
+                  </Pressable>
+                  {details.customer ? <Pressable accessibilityRole="button" accessibilityLabel="Unlink customer from this wash" onPress={unlinkCustomer}
+                    style={[styles.iconButton, { width: 34, height: 34, backgroundColor: colors.background, borderColor: colors.border }]}>
+                    <SymbolView name={{ ios: 'trash', android: 'delete' }} size={16} tintColor={colors.danger} />
+                  </Pressable> : null}
+                </View> : null}
               </View>
               <View style={styles.infoLine}>
                 <Text style={[styles.muted, { color: colors.mutedText }]}>Customer</Text>
