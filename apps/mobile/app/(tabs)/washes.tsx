@@ -37,7 +37,7 @@ export default function WashesScreen() {
   });
   const categoryIcons = categoryIconsQuery.data ?? {};
   const query = useQuery({ queryKey: ['wash-history', workspaceId], enabled: Boolean(workspaceId), queryFn: async () => {
-    const { data, error } = await supabase.from('wash_records').select('id, wash_number, service_name, price, status, created_at, vehicle_category, vehicle_id, customer_id').eq('workspace_id', workspaceId!).order('created_at', { ascending: false }).limit(100);
+    const { data, error } = await supabase.from('wash_records').select('id, wash_number, service_name, price, status, created_at, vehicle_category, vehicle_id, customer_id').eq('workspace_id', workspaceId!).is('deleted_at', null).order('created_at', { ascending: false }).limit(100);
     if (error) throw error;
     const washes = (data ?? []) as Wash[];
     const vehicleIds = [...new Set(washes.map((wash) => wash.vehicle_id).filter((id): id is string => Boolean(id)))];
@@ -79,6 +79,37 @@ export default function WashesScreen() {
     const matchesDate = dateFilter === 'all' || (dateFilter === 'today' && new Date(w.created_at).getTime() >= todayStart.getTime()) || (dateFilter === '7d' && age <= 7 * 86400000) || (dateFilter === '30d' && age <= 30 * 86400000);
     return matchesStatus && matchesPayment && matchesDate && (!q || ('W-' + String(w.wash_number).padStart(4, '0')).toLowerCase().includes(q) || (w.vehicle_number ? ('V-' + String(w.vehicle_number).padStart(4, '0')).toLowerCase().includes(q) : false) || (w.customer_number ? ('C-' + String(w.customer_number).padStart(4, '0')).toLowerCase().includes(q) : false) || w.service_name.toLowerCase().includes(q) || (w.vehicle_category ?? '').toLowerCase().includes(q) || w.status.toLowerCase().includes(q) || (w.registration_number ?? '').toLowerCase().includes(q) || (w.make_model ?? '').toLowerCase().includes(q) || (w.customer_name ?? '').toLowerCase().includes(q));
   });
+
+  const deleteWash = async (wash: Wash) => {
+    Alert.alert(
+      'Move wash to Recycle Bin?',
+      `W-${String(wash.wash_number).padStart(4, '0')} will be removed from active wash history. You can restore it later.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Move to Recycle Bin',
+          style: 'destructive',
+          onPress: async () => {
+            if (!workspaceId) return;
+            const { error } = await supabase.from('wash_records')
+              .update({ deleted_at: new Date().toISOString() })
+              .eq('id', wash.id).eq('workspace_id', workspaceId).is('deleted_at', null);
+            if (error) {
+              Alert.alert('Could not delete wash', error.message);
+              return;
+            }
+            await Promise.all([
+              queryClient.invalidateQueries({ queryKey: ['wash-history', workspaceId] }),
+              queryClient.invalidateQueries({ queryKey: ['home-dashboard', workspaceId] }),
+              queryClient.invalidateQueries({ queryKey: ['financial-data', workspaceId] }),
+              queryClient.invalidateQueries({ queryKey: ['wash-detail', workspaceId, wash.id] }),
+            ]);
+          },
+        },
+      ],
+    );
+  };
+
   const completeMutation = useMutation({
     mutationFn: async ({ washId, paid, method }: { washId: string; paid: boolean; method: CompletionPaymentMethod }) => {
       if (!workspaceId) throw new Error('No active workspace.');
@@ -113,7 +144,12 @@ export default function WashesScreen() {
   return <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}><ScrollView contentContainerStyle={[styles.container, { backgroundColor: colors.background }]} refreshControl={<RefreshControl refreshing={(query.isRefetching || categoryIconsQuery.isRefetching) && !query.isPending} onRefresh={() => void Promise.all([query.refetch(), categoryIconsQuery.refetch()])} tintColor={colors.primary} colors={[colors.primary]}
             progressBackgroundColor={colors.surface} />}>
     <View style={styles.heading}><View><Text style={[styles.title, { color: colors.text }]}>Wash history</Text><Text style={[styles.subtitle, { color: colors.mutedText }]}>Recent activity from this workspace.</Text></View>
-      {canManage ? <Pressable onPress={() => router.push('/new-wash')} style={[styles.button, { backgroundColor: colors.primary }]}><Text style={{ color: colors.onPrimary, fontWeight: '800' }}>＋ New</Text></Pressable> : null}</View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        {canManage ? <Pressable accessibilityRole="button" accessibilityLabel="Open wash recycle bin" onPress={() => router.push('/wash-recycle-bin')} style={[styles.filterButton, { backgroundColor: colors.surface, borderColor: colors.border, minWidth: 42, paddingHorizontal: 10 }]}>
+          <SymbolView name={{ ios: 'trash', android: 'delete', web: 'trash' }} size={18} tintColor={colors.primary} />
+        </Pressable> : null}
+        {canManage ? <Pressable onPress={() => router.push('/new-wash')} style={[styles.button, { backgroundColor: colors.primary }]}><Text style={{ color: colors.onPrimary, fontWeight: '800' }}>＋ New</Text></Pressable> : null}
+      </View></View>
     <View style={styles.searchRow}>
       <TextInput value={search} onChangeText={setSearch} placeholder="Search wash no., vehicle, customer or service"
         placeholderTextColor={colors.mutedText} style={[styles.search, styles.searchInput, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]} />
@@ -144,6 +180,7 @@ export default function WashesScreen() {
         onPress={() => router.push({ pathname: '/wash/[id]', params: { id: w.id } })}
         onComplete={canManage && w.status !== 'completed' && w.status !== 'cancelled' ? () => setWashToComplete(w) : undefined}
         completeDisabled={completeMutation.isPending}
+        onDelete={canManage ? () => deleteWash(w) : undefined}
       />
     ))}
   </ScrollView>
