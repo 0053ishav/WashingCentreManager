@@ -223,7 +223,6 @@ export default function NewWashScreen() {
         </View>
 
         <View style={{ gap: 6 }}>
-          <Text style={[styles.subtitle, { color: colors.mutedText }]}>Choose the vehicle category and a service that covers it. The service price is applied automatically.</Text>
         </View>
 
         <Text style={[styles.label, { color: colors.text }]}>Customer (optional)</Text>
