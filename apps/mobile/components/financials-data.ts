@@ -52,7 +52,7 @@ export function useFinancialData(supabase: SupabaseClient, workspaceId?: string)
       const [washResult, paymentResult, customerResult, vehicleResult, expenseResult] = await Promise.all([
         supabase.from('wash_records')
           .select('id, price, status, completed_at, created_at, customer_id, vehicle_id, service_name, vehicle_category')
-          .eq('workspace_id', workspaceId!),
+          .eq('workspace_id', workspaceId!).is('deleted_at', null),
         supabase.from('payments')
           .select('id, wash_record_id, amount, payment_method, paid_at, reversed_at, reversal_reason')
           .eq('workspace_id', workspaceId!)
