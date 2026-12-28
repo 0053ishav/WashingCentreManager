@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
@@ -17,6 +17,15 @@ export default function WashesScreen() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('all');
+  const [paymentFilter, setPaymentFilter] = useState('all');
+  const [filterSheetVisible, setFilterSheetVisible] = useState(false);
+  const [draftStatus, setDraftStatus] = useState('all');
+  const [draftPayment, setDraftPayment] = useState('all');
+  const [draftDate, setDraftDate] = useState('all');
+  const activeFilterCount = [statusFilter !== 'all', paymentFilter !== 'all', dateFilter !== 'all'].filter(Boolean).length;
+  const openFilters = () => { setDraftStatus(statusFilter); setDraftPayment(paymentFilter); setDraftDate(dateFilter); setFilterSheetVisible(true); };
+  const resetFilters = () => { setDraftStatus('all'); setDraftPayment('all'); setDraftDate('all'); };
+  const applyFilters = () => { setStatusFilter(draftStatus); setPaymentFilter(draftPayment); setDateFilter(draftDate); setFilterSheetVisible(false); };
   const categoryIconsQuery = useQuery({
     queryKey: ['workspace-vehicle-category-icons', workspaceId],
     enabled: Boolean(workspaceId),
@@ -61,12 +70,14 @@ export default function WashesScreen() {
   }});
   const filteredWashes = (query.data ?? []).filter(w => {
     const matchesStatus = statusFilter === 'all' || w.status === statusFilter;
+    const due = Math.max(Number(w.price) - Number(w.paid_total ?? 0), 0);
+    const matchesPayment = paymentFilter === 'all' || (paymentFilter === 'paid' && due <= 0) || (paymentFilter === 'unpaid' && Number(w.paid_total ?? 0) <= 0) || (paymentFilter === 'partial' && Number(w.paid_total ?? 0) > 0 && due > 0);
     const q = search.trim().toLowerCase();
     const age = Date.now() - new Date(w.created_at).getTime();
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
     const matchesDate = dateFilter === 'all' || (dateFilter === 'today' && new Date(w.created_at).getTime() >= todayStart.getTime()) || (dateFilter === '7d' && age <= 7 * 86400000) || (dateFilter === '30d' && age <= 30 * 86400000);
-    return matchesStatus && matchesDate && (!q || ('W-' + String(w.wash_number).padStart(4, '0')).toLowerCase().includes(q) || (w.vehicle_number ? ('V-' + String(w.vehicle_number).padStart(4, '0')).toLowerCase().includes(q) : false) || (w.customer_number ? ('C-' + String(w.customer_number).padStart(4, '0')).toLowerCase().includes(q) : false) || w.service_name.toLowerCase().includes(q) || (w.vehicle_category ?? '').toLowerCase().includes(q) || w.status.toLowerCase().includes(q) || (w.registration_number ?? '').toLowerCase().includes(q) || (w.make_model ?? '').toLowerCase().includes(q) || (w.customer_name ?? '').toLowerCase().includes(q));
+    return matchesStatus && matchesPayment && matchesDate && (!q || ('W-' + String(w.wash_number).padStart(4, '0')).toLowerCase().includes(q) || (w.vehicle_number ? ('V-' + String(w.vehicle_number).padStart(4, '0')).toLowerCase().includes(q) : false) || (w.customer_number ? ('C-' + String(w.customer_number).padStart(4, '0')).toLowerCase().includes(q) : false) || w.service_name.toLowerCase().includes(q) || (w.vehicle_category ?? '').toLowerCase().includes(q) || w.status.toLowerCase().includes(q) || (w.registration_number ?? '').toLowerCase().includes(q) || (w.make_model ?? '').toLowerCase().includes(q) || (w.customer_name ?? '').toLowerCase().includes(q));
   });
   const completeMutation = useMutation({
     mutationFn: async ({ washId, paid, method }: { washId: string; paid: boolean; method: CompletionPaymentMethod }) => {
@@ -103,16 +114,19 @@ export default function WashesScreen() {
             progressBackgroundColor={colors.surface} />}>
     <View style={styles.heading}><View><Text style={[styles.title, { color: colors.text }]}>Wash history</Text><Text style={[styles.subtitle, { color: colors.mutedText }]}>Recent activity from this workspace.</Text></View>
       {canManage ? <Pressable onPress={() => router.push('/new-wash')} style={[styles.button, { backgroundColor: colors.primary }]}><Text style={{ color: colors.onPrimary, fontWeight: '800' }}>＋ New</Text></Pressable> : null}</View>
-    <TextInput value={search} onChangeText={setSearch} placeholder="Search wash no., vehicle, customer or service"
-      placeholderTextColor={colors.mutedText} style={[styles.search, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]} />
-    <View style={styles.filters}>{[{value:'all',label:'All'},{value:'pending',label:'Pending'},{value:'in_progress',label:'In progress'},{value:'completed',label:'Completed'},{value:'cancelled',label:'Cancelled'}].map(f=>
-      <Pressable key={f.value} onPress={()=>setStatusFilter(f.value)} style={[styles.filter,{backgroundColor:statusFilter===f.value?colors.primary:colors.surface,borderColor:colors.border}]}>
-        <Text style={{color:statusFilter===f.value?colors.onPrimary:colors.text,fontSize:11,fontWeight:'700'}}>{f.label}</Text>
-      </Pressable>)}</View>
-    <View style={styles.filters}>{[{value:'all',label:'All time'},{value:'today',label:'Today'},{value:'7d',label:'7 days'},{value:'30d',label:'30 days'}].map(f=>
-      <Pressable key={f.value} onPress={()=>setDateFilter(f.value)} style={[styles.filter,{backgroundColor:dateFilter===f.value?colors.primary:colors.surface,borderColor:colors.border}]}>
-        <Text style={{color:dateFilter===f.value?colors.onPrimary:colors.text,fontSize:11,fontWeight:'700'}}>{f.label}</Text>
-      </Pressable>)}</View>
+    <View style={styles.searchRow}>
+      <TextInput value={search} onChangeText={setSearch} placeholder="Search wash no., vehicle, customer or service"
+        placeholderTextColor={colors.mutedText} style={[styles.search, styles.searchInput, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]} />
+      <Pressable onPress={openFilters} style={[styles.filterButton, { backgroundColor: colors.surface, borderColor: activeFilterCount ? colors.primary : colors.border }]}>
+        <Text style={{ color: colors.text, fontSize: 13, fontWeight: '800' }}>☷ Filter{activeFilterCount ? ` · ${activeFilterCount}` : ''}</Text>
+      </Pressable>
+    </View>
+    {activeFilterCount > 0 ? <View style={styles.activeFilters}>
+      {statusFilter !== 'all' ? <Pressable onPress={() => setStatusFilter('all')} style={[styles.activeChip, { backgroundColor: colors.surface, borderColor: colors.border }]}><Text style={{ color: colors.text, fontSize: 11 }}>Status: {statusFilter.replace('_', ' ')} ×</Text></Pressable> : null}
+      {paymentFilter !== 'all' ? <Pressable onPress={() => setPaymentFilter('all')} style={[styles.activeChip, { backgroundColor: colors.surface, borderColor: colors.border }]}><Text style={{ color: colors.text, fontSize: 11 }}>Payment: {paymentFilter} ×</Text></Pressable> : null}
+      {dateFilter !== 'all' ? <Pressable onPress={() => setDateFilter('all')} style={[styles.activeChip, { backgroundColor: colors.surface, borderColor: colors.border }]}><Text style={{ color: colors.text, fontSize: 11 }}>Date: {({today:'Today', '7d':'Last 7 days', '30d':'Last 30 days'} as Record<string,string>)[dateFilter]} ×</Text></Pressable> : null}
+      <Pressable onPress={() => { setStatusFilter('all'); setPaymentFilter('all'); setDateFilter('all'); }}><Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>Clear all</Text></Pressable>
+    </View> : null}
     {query.isPending ? <ActivityIndicator color={colors.primary} /> : null}
     {query.error ? <Text style={{ color: colors.danger }}>Couldn't load washes. Please try again.</Text> : null}
     {!query.isPending && !query.error && !query.data?.length ? <View style={[styles.empty, { borderColor: colors.border }]}><Text style={[styles.name, { color: colors.text }]}>No washes yet</Text><Text style={[styles.subtitle, { color: colors.mutedText }]}>Your recorded washes will appear here.</Text></View> : null}
@@ -133,6 +147,21 @@ export default function WashesScreen() {
       />
     ))}
   </ScrollView>
+  <Modal visible={filterSheetVisible} transparent animationType="slide" onRequestClose={() => setFilterSheetVisible(false)}>
+    <View style={styles.sheetOverlay}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => setFilterSheetVisible(false)} />
+      <View style={[styles.filterSheet, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <View style={styles.sheetHeading}><View><Text style={[styles.sheetTitle, { color: colors.text }]}>Filters</Text><Text style={[styles.subtitle, { color: colors.mutedText }]}>Narrow down your wash history</Text></View><Pressable onPress={() => setFilterSheetVisible(false)}><Text style={{ color: colors.mutedText, fontSize: 22 }}>×</Text></Pressable></View>
+        <Text style={[styles.sectionLabel, { color: colors.text }]}>WASH STATUS</Text>
+        <View style={styles.sheetOptions}>{[{value:'all',label:'All'},{value:'pending',label:'Pending'},{value:'in_progress',label:'In progress'},{value:'completed',label:'Completed'},{value:'cancelled',label:'Cancelled'}].map(item => <Pressable key={item.value} onPress={() => setDraftStatus(item.value)} style={[styles.sheetOption, { backgroundColor: draftStatus === item.value ? colors.primary : colors.background, borderColor: draftStatus === item.value ? colors.primary : colors.border }]}><Text style={{ color: draftStatus === item.value ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '700' }}>{item.label}</Text></Pressable>)}</View>
+        <Text style={[styles.sectionLabel, { color: colors.text }]}>PAYMENT STATUS</Text>
+        <View style={styles.sheetOptions}>{[{value:'all',label:'All'},{value:'paid',label:'Paid'},{value:'unpaid',label:'Unpaid'},{value:'partial',label:'Partial'}].map(item => <Pressable key={item.value} onPress={() => setDraftPayment(item.value)} style={[styles.sheetOption, { backgroundColor: draftPayment === item.value ? colors.primary : colors.background, borderColor: draftPayment === item.value ? colors.primary : colors.border }]}><Text style={{ color: draftPayment === item.value ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '700' }}>{item.label}</Text></Pressable>)}</View>
+        <Text style={[styles.sectionLabel, { color: colors.text }]}>DATE RANGE</Text>
+        <View style={styles.sheetOptions}>{[{value:'all',label:'Any time'},{value:'today',label:'Today'},{value:'7d',label:'Last 7 days'},{value:'30d',label:'Last 30 days'}].map(item => <Pressable key={item.value} onPress={() => setDraftDate(item.value)} style={[styles.sheetOption, { backgroundColor: draftDate === item.value ? colors.primary : colors.background, borderColor: draftDate === item.value ? colors.primary : colors.border }]}><Text style={{ color: draftDate === item.value ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '700' }}>{item.label}</Text></Pressable>)}</View>
+        <View style={styles.sheetActions}><Pressable onPress={resetFilters} style={[styles.resetButton, { borderColor: colors.border }]}><Text style={{ color: colors.text, fontWeight: '800' }}>Reset</Text></Pressable><Pressable onPress={applyFilters} style={[styles.applyButton, { backgroundColor: colors.primary }]}><Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Apply filters</Text></Pressable></View>
+      </View>
+    </View>
+  </Modal>
   <CompleteWashModal
     visible={Boolean(washToComplete)}
     washLabel={washToComplete?.service_name}
@@ -144,4 +173,4 @@ export default function WashesScreen() {
   />
   </SafeAreaView>;
 }
-const styles = StyleSheet.create({ resultSummary: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }, resultCount: { fontSize: 12, fontWeight: '800' }, resultHint: { fontSize: 11 }, container: { flexGrow: 1, padding: 16, gap: 12 }, search: { minHeight: 44, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, fontSize: 13 }, filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, filter: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 11, paddingVertical: 8 }, heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }, title: { fontSize: 24, fontWeight: '800' }, subtitle: { fontSize: 12, lineHeight: 18, marginTop: 4 }, button: { borderRadius: 11, paddingHorizontal: 14, paddingVertical: 11 }, name: { fontSize: 12, fontWeight: '700' }, completeButton: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' }, completeButtonText: { fontSize: 17, fontWeight: '900', lineHeight: 20 }, empty: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 14, padding: 18, gap: 4 } });
+const styles = StyleSheet.create({ searchRow: { flexDirection: 'row', gap: 8, alignItems: 'center' }, searchInput: { flex: 1 }, filterButton: { minHeight: 44, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' }, activeFilters: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 }, activeChip: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 9, paddingVertical: 6 }, sheetOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.48)' }, filterSheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, padding: 18, paddingBottom: 30, gap: 12 }, sheetHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, sheetTitle: { fontSize: 20, fontWeight: '800' }, sectionLabel: { fontSize: 10, fontWeight: '900', letterSpacing: 0.8, marginTop: 3 }, sheetOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, sheetOption: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 9 }, sheetActions: { flexDirection: 'row', gap: 9, marginTop: 6 }, resetButton: { flex: 1, minHeight: 46, borderWidth: 1, borderRadius: 11, alignItems: 'center', justifyContent: 'center' }, applyButton: { flex: 1.5, minHeight: 46, borderRadius: 11, alignItems: 'center', justifyContent: 'center' }, resultSummary: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }, resultCount: { fontSize: 12, fontWeight: '800' }, resultHint: { fontSize: 11 }, container: { flexGrow: 1, padding: 16, gap: 12 }, search: { minHeight: 44, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, fontSize: 13 }, filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, filter: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 11, paddingVertical: 8 }, heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }, title: { fontSize: 24, fontWeight: '800' }, subtitle: { fontSize: 12, lineHeight: 18, marginTop: 4 }, button: { borderRadius: 11, paddingHorizontal: 14, paddingVertical: 11 }, name: { fontSize: 12, fontWeight: '700' }, completeButton: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' }, completeButtonText: { fontSize: 17, fontWeight: '900', lineHeight: 20 }, empty: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 14, padding: 18, gap: 4 } });
