@@ -1129,8 +1129,29 @@ export default function WashDetailsScreen() {
       <Modal visible={editingVehicle} transparent animationType="fade" onRequestClose={() => setEditingVehicle(false)}>
         <View style={styles.exportOverlay}>
           <View style={[styles.exportModal, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.exportTitle, { color: colors.text }]}>Edit vehicle</Text>
-            <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>{details?.vehicle ? 'V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : 'Add vehicle to this wash'}</Text>
+            <Text style={[styles.exportTitle, { color: colors.text }]}>{vehicleEditorMode === 'existing' ? 'Select existing vehicle' : vehicleEditorMode === 'new' ? 'Add vehicle' : 'Edit vehicle'}</Text>
+            <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>{details?.vehicle && vehicleEditorMode === 'edit' ? 'V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : 'Link a saved vehicle or add a new one to this wash.'}</Text>
+            <View style={styles.editChoiceRow}>
+              {([{value:'edit' as const,label:'Edit linked'},{value:'existing' as const,label:'Select existing'},{value:'new' as const,label:'Add new'}] as const).map(option => <Pressable key={option.value} onPress={() => { setVehicleEditorMode(option.value); setVehicleError(null); if (option.value === 'existing') { setSelectedExistingVehicleId(null); setExistingVehicleSearch(''); } if (option.value === 'new') { setVehicleRegistration(''); setVehicleModel(''); } if (option.value === 'edit' && details?.vehicle) { setVehicleRegistration(details.vehicle.registration_number ?? ''); setVehicleModel(details.vehicle.make_model ?? ''); setVehicleCategory(details.vehicle.vehicle_category ?? details.wash.vehicle_category ?? 'car'); } }}
+                style={[styles.editChoice, { backgroundColor: vehicleEditorMode === option.value ? colors.primary : colors.background, borderColor: colors.border }]}>
+                <Text style={{ color: vehicleEditorMode === option.value ? colors.onPrimary : colors.text, fontWeight: '700' }}>{option.label}</Text>
+              </Pressable>)}
+            </View>
+            {vehicleEditorMode === 'existing' ? <>
+              <TextInput value={existingVehicleSearch} onChangeText={setExistingVehicleSearch} placeholder="Search vehicle no., registration or model" placeholderTextColor={colors.mutedText}
+                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+              {editVehiclesQuery.isPending ? <ActivityIndicator color={colors.primary} /> : null}
+              <ScrollView style={{ maxHeight: 220 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                {(editVehiclesQuery.data ?? []).filter(vehicle => !existingVehicleSearch.trim() || ('V-' + String(vehicle.vehicle_number).padStart(4, '0')).toLowerCase().includes(existingVehicleSearch.trim().toLowerCase()) || (vehicle.registration_number ?? '').toLowerCase().includes(existingVehicleSearch.trim().toLowerCase()) || (vehicle.make_model ?? '').toLowerCase().includes(existingVehicleSearch.trim().toLowerCase())).map(vehicle => <Pressable key={vehicle.id} onPress={() => { setSelectedExistingVehicleId(vehicle.id); setLinkVehicleCustomer(Boolean(vehicle.customer_id)); }}
+                  style={[styles.editChoice, { alignItems: 'flex-start', marginBottom: 6, backgroundColor: selectedExistingVehicleId === vehicle.id ? colors.primary : colors.background, borderColor: selectedExistingVehicleId === vehicle.id ? colors.primary : colors.border }]}>
+                  <Text style={{ color: selectedExistingVehicleId === vehicle.id ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'V-' + String(vehicle.vehicle_number).padStart(4, '0')}</Text>
+                  <Text style={{ color: selectedExistingVehicleId === vehicle.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{vehicle.registration_number || 'No registration'} · {vehicle.make_model || label(vehicle.vehicle_category)}</Text>
+                </Pressable>)}
+              </ScrollView>
+              {(editVehiclesQuery.data ?? []).find(vehicle => vehicle.id === selectedExistingVehicleId)?.customer_id ? <Pressable onPress={() => setLinkVehicleCustomer(value => !value)} style={styles.editChoiceRow}>
+                <Text style={{ color: colors.text, fontSize: 12 }}>{linkVehicleCustomer ? '☑' : '□'} Also link this vehicle’s saved customer</Text>
+              </Pressable> : null}
+            </> : <>
             <Text style={[styles.fieldLabel, { color: colors.text }]}>Registration number</Text>
             <TextInput value={vehicleRegistration} onChangeText={setVehicleRegistration} autoCapitalize="characters" placeholder="e.g. HR05AB1234" placeholderTextColor={colors.mutedText}
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
@@ -1154,8 +1175,10 @@ export default function WashDetailsScreen() {
               </Pressable>
             </View>
             {vehicleError ? <Text style={{ color: colors.danger, fontSize: 12 }}>{vehicleError}</Text> : null}
-            <Pressable disabled={saveVehicleMutation.isPending} onPress={() => saveVehicleMutation.mutate()} style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: saveVehicleMutation.isPending ? 0.6 : 1 }]}>
-              {saveVehicleMutation.isPending ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Save vehicle</Text>}
+            </>}
+            {vehicleError ? <Text style={{ color: colors.danger, fontSize: 12 }}>{vehicleError}</Text> : null}
+            <Pressable disabled={saveVehicleMutation.isPending || (vehicleEditorMode === 'existing' && !selectedExistingVehicleId)} onPress={() => saveVehicleMutation.mutate()} style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: saveVehicleMutation.isPending ? 0.6 : 1 }]}>
+              {saveVehicleMutation.isPending ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>{vehicleEditorMode === 'existing' ? 'Link vehicle' : vehicleEditorMode === 'new' ? 'Add vehicle' : 'Save vehicle'}</Text>}
             </Pressable>
             <Pressable onPress={() => setEditingVehicle(false)} style={[styles.exportCancel, { borderColor: colors.border }]}><Text style={{ color: colors.text, fontWeight: '800' }}>Cancel</Text></Pressable>
           </View>
@@ -1165,8 +1188,27 @@ export default function WashDetailsScreen() {
       <Modal visible={editingCustomer} transparent animationType="fade" onRequestClose={() => setEditingCustomer(false)}>
         <View style={styles.exportOverlay}>
           <View style={[styles.exportModal, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.exportTitle, { color: colors.text }]}>{details?.customer ? 'Edit customer' : 'Add customer'}</Text>
-            <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>{details?.customer ? 'C-' + String(details.customer.customer_number).padStart(4, '0') : 'Create a customer and link to this wash'}</Text>
+            <Text style={[styles.exportTitle, { color: colors.text }]}>{customerEditorMode === 'existing' ? 'Select existing customer' : customerEditorMode === 'new' ? 'Add customer' : 'Edit customer'}</Text>
+            <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>{details?.customer && customerEditorMode === 'edit' ? 'C-' + String(details.customer.customer_number).padStart(4, '0') : 'Link a saved customer or add a new one to this wash.'}</Text>
+            <View style={styles.editChoiceRow}>
+              {([{value:'edit' as const,label:'Edit linked'},{value:'existing' as const,label:'Select existing'},{value:'new' as const,label:'Add new'}] as const).map(option => <Pressable key={option.value} onPress={() => { setCustomerEditorMode(option.value); setCustomerError(null); if (option.value === 'existing') { setSelectedExistingCustomerId(null); setExistingCustomerSearch(''); } if (option.value === 'new') { setCustomerName(''); setCustomerPhone(''); } if (option.value === 'edit' && details?.customer) { setCustomerName(details.customer.name); setCustomerPhone(details.customer.phone ?? ''); } }}
+                style={[styles.editChoice, { backgroundColor: customerEditorMode === option.value ? colors.primary : colors.background, borderColor: colors.border }]}>
+                <Text style={{ color: customerEditorMode === option.value ? colors.onPrimary : colors.text, fontWeight: '700' }}>{option.label}</Text>
+              </Pressable>)}
+            </View>
+            {customerEditorMode === 'existing' ? <>
+              <TextInput value={existingCustomerSearch} onChangeText={setExistingCustomerSearch} placeholder="Search customer no., name or phone" placeholderTextColor={colors.mutedText}
+                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+              {editCustomersQuery.isPending ? <ActivityIndicator color={colors.primary} /> : null}
+              <ScrollView style={{ maxHeight: 220 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                {(editCustomersQuery.data ?? []).filter(customer => !existingCustomerSearch.trim() || ('C-' + String(customer.customer_number).padStart(4, '0')).toLowerCase().includes(existingCustomerSearch.trim().toLowerCase()) || customer.name.toLowerCase().includes(existingCustomerSearch.trim().toLowerCase()) || (customer.phone ?? '').includes(existingCustomerSearch.trim())).map(customer => <Pressable key={customer.id} onPress={() => setSelectedExistingCustomerId(customer.id)}
+                  style={[styles.editChoice, { alignItems: 'flex-start', marginBottom: 6, backgroundColor: selectedExistingCustomerId === customer.id ? colors.primary : colors.background, borderColor: selectedExistingCustomerId === customer.id ? colors.primary : colors.border }]}>
+                  <Text style={{ color: selectedExistingCustomerId === customer.id ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'C-' + String(customer.customer_number).padStart(4, '0')}</Text>
+                  <Text style={{ color: selectedExistingCustomerId === customer.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>{customer.name}</Text>
+                  {customer.phone ? <Text style={{ color: selectedExistingCustomerId === customer.id ? colors.onPrimary : colors.mutedText, fontSize: 11 }}>{customer.phone}</Text> : null}
+                </Pressable>)}
+              </ScrollView>
+            </> : <>
             <Text style={[styles.fieldLabel, { color: colors.text }]}>Customer name</Text>
             <TextInput value={customerName} onChangeText={setCustomerName} placeholder="Customer name" placeholderTextColor={colors.mutedText}
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
@@ -1174,8 +1216,10 @@ export default function WashDetailsScreen() {
             <TextInput value={customerPhone} onChangeText={setCustomerPhone} keyboardType="phone-pad" placeholder="Phone number" placeholderTextColor={colors.mutedText}
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
             {customerError ? <Text style={{ color: colors.danger, fontSize: 12 }}>{customerError}</Text> : null}
-            <Pressable disabled={saveCustomerMutation.isPending} onPress={() => saveCustomerMutation.mutate()} style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: saveCustomerMutation.isPending ? 0.6 : 1 }]}>
-              {saveCustomerMutation.isPending ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>{details?.customer ? 'Save customer' : 'Add customer'}</Text>}
+            </>}
+            {customerError ? <Text style={{ color: colors.danger, fontSize: 12 }}>{customerError}</Text> : null}
+            <Pressable disabled={saveCustomerMutation.isPending || (customerEditorMode === 'existing' && !selectedExistingCustomerId)} onPress={() => saveCustomerMutation.mutate()} style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: saveCustomerMutation.isPending ? 0.6 : 1 }]}>
+              {saveCustomerMutation.isPending ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>{customerEditorMode === 'existing' ? 'Link customer' : customerEditorMode === 'new' ? 'Add customer' : 'Save customer'}</Text>}
             </Pressable>
             <Pressable onPress={() => setEditingCustomer(false)} style={[styles.exportCancel, { borderColor: colors.border }]}><Text style={{ color: colors.text, fontWeight: '800' }}>Cancel</Text></Pressable>
           </View>
