@@ -323,14 +323,24 @@ export default function NewWashScreen() {
           {vehiclesQuery.error ? <Text style={{ color: colors.danger, fontSize: 11 }}>Could not load saved vehicles. You can enter a registration number instead.</Text> : null}
         </View>
 
-        <View style={{ gap: 8 }}>
-          <Pressable onPress={() => { setCustomerDropdownOpen(v => !v); setAddCustomerExpanded(false); }} style={[styles.dropdownTrigger, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[styles.dropdownTitle, { color: colors.text }]}>{customerId ? (customersQuery.data ?? []).find(c => c.id === customerId)?.name ?? 'Selected customer' : 'Walk-in customer'}</Text>
-              <Text style={[styles.subtitle, { color: colors.mutedText }]}>{customerId ? 'Customer linked to this wash' : 'Link a saved customer (optional)'}</Text>
-            </View>
-            <Text style={{ color: colors.primary, fontWeight: '800' }}>{customerDropdownOpen ? 'Close' : 'Select'}</Text>
+        <View style={styles.vehiclePickerArea}>
+          <Pressable
+            onPress={() => { setCustomerDropdownOpen(v => !v); setAddCustomerExpanded(false); }}
+            accessibilityRole="button"
+            accessibilityLabel="Select an existing customer"
+            style={[styles.vehiclePickerButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>
+              {customerDropdownOpen ? 'Close' : customerId ? 'Change saved customer' : 'Select existing customer'}
+            </Text>
           </Pressable>
+          {customerId ? (
+            <Text style={[styles.subtitle, { color: colors.mutedText }]}>
+              {(customersQuery.data ?? []).find(customer => customer.id === customerId)?.name || 'Saved customer linked'}
+            </Text>
+          ) : (
+            <Text style={[styles.subtitle, { color: colors.mutedText, textAlign: 'right' }]}>Walk-in customer</Text>
+          )}
           {customerDropdownOpen ? <View style={[styles.dropdownPanel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <TextInput value={customerSearch} onChangeText={setCustomerSearch} placeholder="Search customer no., name or phone" placeholderTextColor={colors.mutedText}
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
