@@ -91,6 +91,7 @@ export default function HomeScreen() {
           .from('wash_records')
           .select('id, wash_number, service_name, price, status, created_at, vehicle_category, vehicle_id, customer_id')
           .eq('workspace_id', workspaceId!)
+          .is('deleted_at', null)
           .gte('created_at', startIso)
           .lt('created_at', endIso)
           .order('created_at', { ascending: false }),
