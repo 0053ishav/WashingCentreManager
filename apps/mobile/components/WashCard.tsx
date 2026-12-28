@@ -70,7 +70,6 @@ export default function WashCard({ wash, paidAmount, colors, vehicleEmoji, onPre
         </View>
         <View style={styles.infoLine}>
           <Text numberOfLines={1} style={[styles.customer, { color: colors.text }]}>{customer || 'Customer not linked'}</Text>
-          {wash.customer_name ? null : null}
         </View>
         <View style={styles.bottomLine}>
           <Text numberOfLines={1} style={[styles.service, { color: colors.mutedText }]}>{wash.service_name}</Text>
@@ -111,6 +110,6 @@ const styles = StyleSheet.create({
   badge: { borderRadius: 7, paddingHorizontal: 8, paddingVertical: 5 },
   badgeText: { fontSize: 10, fontWeight: '800' },
   due: { paddingLeft: 52, fontSize: 11, fontWeight: '800' },
-  completeButton: { position: 'absolute', right: 0, top: 0, width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  completeButtonText: { fontSize: 17, fontWeight: '900', lineHeight: 20 },
+  completeButton: { alignSelf: 'flex-end', borderRadius: 8, paddingHorizontal: 11, paddingVertical: 7, alignItems: 'center', justifyContent: 'center' },
+  completeButtonText: { fontSize: 11, fontWeight: '900' },
 });
