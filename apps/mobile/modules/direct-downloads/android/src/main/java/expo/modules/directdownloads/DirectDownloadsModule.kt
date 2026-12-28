@@ -7,7 +7,6 @@ import android.app.PendingIntent
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -72,7 +71,7 @@ class DirectDownloadsModule : Module() {
         resolver.update(uri, completed, null, null)
 
         if (showNotification && NotificationManagerCompat.from(context).areNotificationsEnabled()) {
-          postDownloadNotification(context, filename)
+          postDownloadNotification(context, filename, mimeType, uri)
         }
 
         uri.toString()
@@ -83,7 +82,7 @@ class DirectDownloadsModule : Module() {
     }
   }
 
-  private fun postDownloadNotification(context: Context, filename: String) {
+  private fun postDownloadNotification(context: Context, filename: String, mimeType: String, fileUri: android.net.Uri) {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       manager.createNotificationChannel(
@@ -93,24 +92,25 @@ class DirectDownloadsModule : Module() {
       )
     }
 
-    val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-    val pendingIntent = launchIntent?.let {
-      PendingIntent.getActivity(
-        context,
-        0,
-        it,
-        PendingIntent.FLAG_UPDATE_CURRENT or
-          (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
-      )
+    val openFileIntent = Intent(Intent.ACTION_VIEW).apply {
+      setDataAndType(fileUri, mimeType)
+      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
     }
+    val pendingIntent = PendingIntent.getActivity(
+      context,
+      filename.hashCode(),
+      openFileIntent,
+      PendingIntent.FLAG_UPDATE_CURRENT or
+        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+    )
 
     val notification = NotificationCompat.Builder(context, CHANNEL_ID)
       .setSmallIcon(android.R.drawable.stat_sys_download_done)
       .setContentTitle("Download complete")
-      .setContentText("$filename saved to Downloads")
+      .setContentText("$filename saved. Tap to open.")
       .setAutoCancel(true)
       .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-      .apply { if (pendingIntent != null) setContentIntent(pendingIntent) }
+      .setContentIntent(pendingIntent)
       .build()
 
     manager.notify(filename.hashCode(), notification)
