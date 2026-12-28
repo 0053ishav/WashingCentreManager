@@ -8,6 +8,7 @@ import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
 import { defaultVehicleIcon, getIconEmoji } from '@/constants/icons';
 import CompleteWashModal, { type CompletionPaymentMethod } from '@/components/CompleteWashModal';
+import WashCard from '@/components/WashCard';
 type Wash = { id: string; wash_number: number; service_name: string; price: number; status: string; created_at: string; vehicle_category: string | null; vehicle_id: string | null; customer_id: string | null; registration_number?: string | null; make_model?: string | null; customer_name?: string | null; vehicle_number?: number | null; customer_number?: number | null; paid_total?: number; };
 export default function WashesScreen() {
   const router = useRouter(); const supabase = useSupabase(); const queryClient = useQueryClient(); const { activeMembership } = useWorkspace(); const { colors } = useAppTheme();
@@ -113,19 +114,22 @@ export default function WashesScreen() {
     {query.isPending ? <ActivityIndicator color={colors.primary} /> : null}
     {query.error ? <Text style={{ color: colors.danger }}>Couldn't load washes. Please try again.</Text> : null}
     {!query.isPending && !query.error && !query.data?.length ? <View style={[styles.empty, { borderColor: colors.border }]}><Text style={[styles.name, { color: colors.text }]}>No washes yet</Text><Text style={[styles.subtitle, { color: colors.mutedText }]}>Your recorded washes will appear here.</Text></View> : null}
-    {filteredWashes.map(w => <View key={w.id} style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Open wash details for ${w.service_name}`}
+    <View style={styles.resultSummary}>
+      <Text style={[styles.resultCount, { color: colors.text }]}>{filteredWashes.length} {filteredWashes.length === 1 ? 'wash' : 'washes'} found</Text>
+      <Text style={[styles.resultHint, { color: colors.mutedText }]}>Newest first</Text>
+    </View>
+    {filteredWashes.map(w => (
+      <WashCard
+        key={w.id}
+        wash={w}
+        paidAmount={w.paid_total ?? 0}
+        colors={colors}
+        vehicleEmoji={getIconEmoji(categoryIcons[w.vehicle_category ?? ''] ?? defaultVehicleIcon(w.vehicle_category ?? ''))}
         onPress={() => router.push({ pathname: '/wash/[id]', params: { id: w.id } })}
-        style={styles.rowContent}
-      >
-        <View style={[styles.vehicleIcon, { backgroundColor: colors.background, borderColor: colors.border }]}><Text style={styles.vehicleEmoji}>{getIconEmoji(categoryIcons[w.vehicle_category ?? ''] ?? defaultVehicleIcon(w.vehicle_category ?? ''))}</Text></View>
-        <View style={{ flex: 1, gap: 4 }}><Text style={{ color: colors.primary, fontSize: 11, fontWeight: "800" }}>{"W-" + String(w.wash_number).padStart(4, "0")}</Text><Text style={[styles.name, { color: colors.text }]}>{w.registration_number || w.make_model || (w.vehicle_category ?? 'Vehicle').toUpperCase()}</Text><Text style={[styles.subtitle, { color: colors.mutedText }]}>{[w.customer_number ? 'C-' + String(w.customer_number).padStart(4, '0') : null, w.customer_name, w.vehicle_number ? 'V-' + String(w.vehicle_number).padStart(4, '0') : null, w.make_model, w.service_name].filter(Boolean).join(' · ')}</Text><Text style={[styles.subtitle, { color: colors.mutedText }]}>{new Date(w.created_at).toLocaleString()}</Text></View>
-        <View style={{ alignItems: 'flex-end', gap: 4 }}><Text style={[styles.name, { color: colors.text }]}>₹{Number(w.price).toFixed(0)}</Text><Text style={[styles.subtitle, { color: colors.mutedText }]}>{w.status.replace('_', ' ')}</Text><Text style={[styles.subtitle, { color: (w.paid_total ?? 0) >= Number(w.price) ? '#16A34A' : (w.paid_total ?? 0) > 0 ? '#D97706' : colors.danger, fontWeight: '800' }]}>{(w.paid_total ?? 0) >= Number(w.price) ? 'Paid' : (w.paid_total ?? 0) > 0 ? 'Partially paid' : 'Unpaid'}</Text></View>
-      </Pressable>
-      {canManage && w.status !== 'completed' && w.status !== 'cancelled' ? <Pressable accessibilityRole="button" accessibilityLabel={'Mark ' + w.service_name + ' as completed'} disabled={completeMutation.isPending} onPress={() => setWashToComplete(w)} hitSlop={6} style={[styles.completeButton, { backgroundColor: colors.primary, opacity: completeMutation.isPending ? 0.55 : 1 }]}><Text style={[styles.completeButtonText, { color: colors.onPrimary }]}>✓</Text></Pressable> : null}
-    </View>)}
+        onComplete={canManage && w.status !== 'completed' && w.status !== 'cancelled' ? () => setWashToComplete(w) : undefined}
+        completeDisabled={completeMutation.isPending}
+      />
+    ))}
   </ScrollView>
   <CompleteWashModal
     visible={Boolean(washToComplete)}
@@ -138,4 +142,4 @@ export default function WashesScreen() {
   />
   </SafeAreaView>;
 }
-const styles = StyleSheet.create({ container: { flexGrow: 1, padding: 16, gap: 12 }, search: { minHeight: 44, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, fontSize: 13 }, filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, filter: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 11, paddingVertical: 8 }, heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }, title: { fontSize: 24, fontWeight: '800' }, subtitle: { fontSize: 12, lineHeight: 18, marginTop: 4 }, button: { borderRadius: 11, paddingHorizontal: 14, paddingVertical: 11 }, row: { borderWidth: 1, borderRadius: 11, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 12 }, rowContent: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }, vehicleIcon: { width: 42, height: 42, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' }, vehicleEmoji: { fontSize: 22 }, name: { fontSize: 12, fontWeight: '700' }, completeButton: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' }, completeButtonText: { fontSize: 17, fontWeight: '900', lineHeight: 20 }, empty: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 14, padding: 18, gap: 4 } });
+const styles = StyleSheet.create({ resultSummary: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }, resultCount: { fontSize: 12, fontWeight: '800' }, resultHint: { fontSize: 11 }, container: { flexGrow: 1, padding: 16, gap: 12 }, search: { minHeight: 44, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, fontSize: 13 }, filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, filter: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 11, paddingVertical: 8 }, heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }, title: { fontSize: 24, fontWeight: '800' }, subtitle: { fontSize: 12, lineHeight: 18, marginTop: 4 }, button: { borderRadius: 11, paddingHorizontal: 14, paddingVertical: 11 }, name: { fontSize: 12, fontWeight: '700' }, completeButton: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' }, completeButtonText: { fontSize: 17, fontWeight: '900', lineHeight: 20 }, empty: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 14, padding: 18, gap: 4 } });
