@@ -8,6 +8,7 @@ import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
 import { ICON_OPTIONS, defaultVehicleIcon, getIconEmoji } from '@/constants/icons';
 import { ContactPicker } from '@/components/ContactPicker';
+import { useWorkspaceVehicleCategories, normalizeVehicleCategoryKey as normalizeCategoryKey, workspaceVehicleCategoriesQueryKey } from '@/providers/workspace-vehicle-categories';
 
 type Service = {
   id: string;
@@ -22,10 +23,6 @@ type Service = {
 
 function categoryLabel(value: string) {
   return value.split('_').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
-}
-
-function normalizeCategoryKey(value: string) {
-  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 }
 
 export default function NewWashScreen() {
@@ -109,36 +106,10 @@ export default function NewWashScreen() {
     },
   });
 
-  const vehicleCategoriesQuery = useQuery({
-    queryKey: ['workspace-vehicle-categories', workspaceId],
-    enabled: Boolean(workspaceId),
-    queryFn: async () => {
-      const { data, error } = await supabase.from('workspace_vehicle_categories')
-        .select('category_key, icon_key').eq('workspace_id', workspaceId!).order('category_key');
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-  const categoryIcons = useMemo(
-    () => Object.fromEntries((vehicleCategoriesQuery.data ?? []).map((item) => [item.category_key, item.icon_key])) as Record<string, string>,
-    [vehicleCategoriesQuery.data],
-  );
+  const vehicleCategoriesQuery = useWorkspaceVehicleCategories(supabase, workspaceId);
+  const categoryIcons = vehicleCategoriesQuery.data?.icons ?? {};
 
-  // Workspace categories are the source of truth. Include service categories as a
-  // compatibility fallback so older workspaces remain usable until categories are seeded.
-  const availableCategories = useMemo(() => {
-    const values = [
-      ...(vehicleCategoriesQuery.data ?? []).map((item) => item.category_key),
-      ...(servicesQuery.data ?? []).flatMap((service) => service.vehicle_categories ?? []),
-      'car', 'bike', 'other',
-    ];
-    const unique = new Map<string, string>();
-    for (const value of values) {
-      const key = normalizeCategoryKey(value);
-      if (key && !unique.has(key)) unique.set(key, key);
-    }
-    return [...unique.values()];
-  }, [vehicleCategoriesQuery.data, servicesQuery.data]);
+  const availableCategories = vehicleCategoriesQuery.data?.values ?? [];
   const categoryServices = useMemo(
     () => (servicesQuery.data ?? []).filter((service) =>
       service.vehicle_categories?.some((serviceCategory) => normalizeCategoryKey(serviceCategory) === category)),
@@ -291,7 +262,7 @@ export default function NewWashScreen() {
       setNewCategoryIcon('car-front');
       setShowAddCategoryForm(false);
       setErrorMessage(null);
-      await queryClient.invalidateQueries({ queryKey: ['workspace-vehicle-categories', workspaceId] });
+      await queryClient.invalidateQueries({ queryKey: workspaceVehicleCategoriesQueryKey(workspaceId) });
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Could not add vehicle category.');
     } finally {
