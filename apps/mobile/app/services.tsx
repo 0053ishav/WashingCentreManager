@@ -9,6 +9,7 @@ import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
 import { IconPicker } from '@/components/IconPicker';
 import { defaultVehicleIcon, getIconEmoji, type IconKey } from '@/constants/icons';
+import { useWorkspaceVehicleCategories, normalizeVehicleCategoryKey as normalizeCategory, workspaceVehicleCategoriesQueryKey } from '@/providers/workspace-vehicle-categories';
 
 type Service = {
   id: string;
@@ -22,7 +23,6 @@ type Service = {
   icon_key: string;
 };
 
-const DEFAULT_CATEGORIES = ['car', 'bike', 'other'];
 const SIZES = [
   { value: 'small', label: 'Small' },
   { value: 'big', label: 'Big' },
@@ -35,10 +35,6 @@ const COLORS = [
 
 function categoryLabel(value: string) {
   return value.split('_').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
-}
-
-function normalizeCategory(value: string) {
-  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 }
 
 export default function ServicesScreen() {
@@ -94,28 +90,14 @@ export default function ServicesScreen() {
     },
   });
 
-  const categoryIconsQuery = useQuery({
-    queryKey: ['workspace-vehicle-category-icons', workspaceId],
-    enabled: Boolean(workspaceId),
-    queryFn: async () => {
-      const { data, error } = await supabase.from('workspace_vehicle_categories').select('category_key, icon_key').eq('workspace_id', workspaceId!);
-      if (error) throw error;
-      const values = [...new Set([...DEFAULT_CATEGORIES, ...(data ?? []).map((item) => normalizeCategory(item.category_key)).filter(Boolean)])];
-      const icons = Object.fromEntries((data ?? []).map((item) => [normalizeCategory(item.category_key), item.icon_key])) as Record<string, string>;
-      return { values, icons };
-    },
-  });
+  const categoryIconsQuery = useWorkspaceVehicleCategories(supabase, workspaceId);
 
   const resolvedCategoryIcons = {
-    ...Object.fromEntries(DEFAULT_CATEGORIES.map((category) => [category, defaultVehicleIcon(category)])),
     ...(categoryIconsQuery.data?.icons ?? {}),
     ...categoryIcons,
   };
 
-  const availableCategories = [...new Set([
-    ...(categoryIconsQuery.data?.values ?? DEFAULT_CATEGORIES),
-    ...(query.data ?? []).flatMap((service) => (service.vehicle_categories ?? [service.vehicle_category]).map(normalizeCategory)),
-  ])];
+  const availableCategories = categoryIconsQuery.data?.values ?? [];
 
   const save = useMutation({
     mutationFn: async () => {
@@ -200,9 +182,7 @@ export default function ServicesScreen() {
     },
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['workspace-vehicle-category-icons', workspaceId] }),
-        queryClient.invalidateQueries({ queryKey: ['workspace-vehicle-categories', workspaceId] }),
-        queryClient.invalidateQueries({ queryKey: ['vehicle-form-categories', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: workspaceVehicleCategoriesQueryKey(workspaceId) }),
       ]);
     },
   });
