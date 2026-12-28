@@ -7,7 +7,7 @@ export type DirectDownloadsModule = {
     mimeType: string,
     content: string,
     isBase64: boolean,
-    showNotification: boolean,
+    showNotification?: boolean,
   ): Promise<string>;
 };
 
