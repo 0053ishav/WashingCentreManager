@@ -40,7 +40,7 @@ class DirectDownloadsModule : Module() {
       }
     }
 
-    AsyncFunction("saveToDownloads") { filename: String, mimeType: String, content: String, isBase64: Boolean, showNotification: Boolean = true ->
+    AsyncFunction("saveToDownloads") { filename: String, mimeType: String, content: String, isBase64: Boolean ->
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
         throw IllegalStateException("Direct Downloads requires Android 10 or newer.")
       }
@@ -70,7 +70,7 @@ class DirectDownloadsModule : Module() {
         }
         resolver.update(uri, completed, null, null)
 
-        if (showNotification && NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+        if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
           postDownloadNotification(context, filename, mimeType, uri)
         }
 
