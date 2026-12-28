@@ -7,6 +7,7 @@ import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pre
 import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
+import { ICON_OPTIONS, getIconEmoji, defaultVehicleIcon } from '@/constants/icons';
 
 type Vehicle = {
   id: string;
@@ -37,6 +38,7 @@ export default function VehiclesScreen() {
   const [registration, setRegistration] = useState('');
   const [category, setCategory] = useState('car');
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [newCategoryIcon, setNewCategoryIcon] = useState('car-front');
   const [showAddCategoryForm, setShowAddCategoryForm] = useState(false);
   const [addingCategory, setAddingCategory] = useState(false);
   const [model, setModel] = useState('');
@@ -74,16 +76,21 @@ export default function VehiclesScreen() {
     enabled: Boolean(workspaceId),
     queryFn: async () => {
       const { data, error } = await supabase.from('workspace_vehicle_categories')
-        .select('category_key').eq('workspace_id', workspaceId!).order('category_key');
+        .select('category_key, icon_key').eq('workspace_id', workspaceId!).order('category_key');
       if (error) throw error;
       // Normalize category keys before rendering so legacy values such as "Car",
       // "car", and " CAR " appear as one selectable category.
       const unique = new Map<string, string>();
-      for (const value of ['car', 'bike', 'other', ...(data ?? []).map(item => item.category_key)]) {
-        const key = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+      const icons: Record<string, string> = {};
+      for (const value of data ?? []) {
+        const key = value.category_key.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
         if (key && !unique.has(key)) unique.set(key, key);
+        if (key && value.icon_key) icons[key] = value.icon_key;
       }
-      return [...unique.values()];
+      for (const value of ['car', 'bike', 'other']) {
+        if (!unique.has(value)) unique.set(value, value);
+      }
+      return { values: [...unique.values()], icons };
     },
   });
   const historyQuery = useQuery({
@@ -137,7 +144,7 @@ export default function VehiclesScreen() {
       setDialog({ title: 'Enter a category name', message: 'Category name cannot be empty.' });
       return;
     }
-    if ((categoriesQuery.data ?? []).some(value => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') === categoryKey)) {
+    if ((categoriesQuery.data?.values ?? []).some(value => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') === categoryKey)) {
       setDialog({ title: 'Category already exists', message: 'Choose the existing category from the list.' });
       return;
     }
@@ -147,11 +154,12 @@ export default function VehiclesScreen() {
       const { error } = await supabase.from('workspace_vehicle_categories').insert({
         workspace_id: workspaceId,
         category_key: categoryKey,
-        icon_key: 'car-front',
+        icon_key: newCategoryIcon,
       });
       if (error) throw error;
       setCategory(categoryKey);
       setNewCategoryName('');
+      setNewCategoryIcon('car-front');
       setShowAddCategoryForm(false);
       await queryClient.invalidateQueries({ queryKey: ['vehicle-form-categories', workspaceId] });
     } catch (error) {
@@ -357,8 +365,9 @@ export default function VehiclesScreen() {
               <View style={styles.field}>
                 <Text style={[styles.label, { color: colors.text }]}>Vehicle category</Text>
                 <View style={styles.choices}>
-                  {(categoriesQuery.data ?? ['car', 'bike', 'other']).map(value => (
+                  {(categoriesQuery.data?.values ?? ['car', 'bike', 'other']).map(value => (
                     <Pressable key={value} onPress={() => setCategory(value)} accessibilityRole="radio" accessibilityState={{ checked: category === value }} style={[styles.choice, { backgroundColor: category === value ? colors.primary : colors.background, borderColor: category === value ? colors.primary : colors.border }]}>
+                      <Text style={{ fontSize: 13 }}>{getIconEmoji(categoriesQuery.data?.icons[value] ?? defaultVehicleIcon(value))}</Text>
                       <Text style={{ color: category === value ? colors.onPrimary : colors.text, fontSize: 11, fontWeight: '700' }}>{value.split('_').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ')}</Text>
                     </Pressable>
                   ))}
@@ -374,25 +383,46 @@ export default function VehiclesScreen() {
                   ) : null}
                 </View>
                 {activeMembership?.role === 'owner' && showAddCategoryForm ? (
-                  <View style={styles.addCategoryRow}>
-                    <TextInput
-                      value={newCategoryName}
-                      onChangeText={setNewCategoryName}
-                      placeholder="New category name"
-                      placeholderTextColor={colors.mutedText}
-                      editable={!addingCategory}
-                      returnKeyType="done"
-                      onSubmitEditing={() => void addCategory()}
-                      style={[styles.categoryInput, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]}
-                    />
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={addingCategory || !newCategoryName.trim()}
-                      onPress={() => void addCategory()}
-                      style={[styles.addCategoryButton, { backgroundColor: colors.primary, opacity: addingCategory || !newCategoryName.trim() ? 0.55 : 1 }]}
-                    >
-                      {addingCategory ? <ActivityIndicator color={colors.onPrimary} size="small" /> : <Text style={{ color: colors.onPrimary, fontSize: 12, fontWeight: '800' }}>Add</Text>}
-                    </Pressable>
+                  <View style={styles.addCategoryForm}>
+                    <View style={styles.addCategoryRow}>
+                      <TextInput
+                        value={newCategoryName}
+                        onChangeText={setNewCategoryName}
+                        placeholder="New category name"
+                        placeholderTextColor={colors.mutedText}
+                        editable={!addingCategory}
+                        returnKeyType="done"
+                        onSubmitEditing={() => void addCategory()}
+                        style={[styles.categoryInput, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]}
+                      />
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={addingCategory || !newCategoryName.trim()}
+                        onPress={() => void addCategory()}
+                        style={[styles.addCategoryButton, { backgroundColor: colors.primary, opacity: addingCategory || !newCategoryName.trim() ? 0.55 : 1 }]}
+                      >
+                        {addingCategory ? <ActivityIndicator color={colors.onPrimary} size="small" /> : <Text style={{ color: colors.onPrimary, fontSize: 12, fontWeight: '800' }}>Add</Text>}
+                      </Pressable>
+                    </View>
+                    <Text style={[styles.subtitle, { color: colors.mutedText }]}>Choose an icon</Text>
+                    <View style={styles.categoryIconChoices}>
+                      {ICON_OPTIONS.filter(option => option.group === 'Vehicles').map(option => {
+                        const selected = newCategoryIcon === option.key;
+                        return (
+                          <Pressable
+                            key={option.key}
+                            accessibilityRole="radio"
+                            accessibilityLabel={option.label}
+                            accessibilityState={{ checked: selected }}
+                            disabled={addingCategory}
+                            onPress={() => setNewCategoryIcon(option.key)}
+                            style={[styles.categoryIconChoice, { backgroundColor: selected ? colors.primary : colors.background, borderColor: selected ? colors.primary : colors.border }]}
+                          >
+                            <Text style={{ fontSize: 18 }}>{option.emoji}</Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
                   </View>
                 ) : null}
                 {categoriesQuery.error ? <Text style={{ color: colors.danger, fontSize: 11 }}>Couldn't load saved categories.</Text> : null}
@@ -480,7 +510,10 @@ const styles = StyleSheet.create({
   notesInput: { minHeight: 90, paddingTop: 12, textAlignVertical: 'top' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   addCategoryChoice: { width: 30, height: 30, borderWidth: 1, borderStyle: 'dashed', borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  addCategoryForm: { gap: 8 },
   addCategoryRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  categoryIconChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  categoryIconChoice: { width: 36, height: 36, borderWidth: 1, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   categoryInput: { flex: 1, minHeight: 42, borderWidth: 1, borderRadius: 9, paddingHorizontal: 11, fontSize: 13 },
   addCategoryButton: { minWidth: 64, minHeight: 42, borderRadius: 9, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   choice: { minHeight: 30, borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5, justifyContent: 'center' },
