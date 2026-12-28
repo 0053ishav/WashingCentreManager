@@ -1081,10 +1081,10 @@ export default function WashDetailsScreen() {
                   style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
 
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>3. Wash status</Text>
-                <View style={styles.editChoiceRow}>
+                <View style={[styles.editChoiceRow, { gap: 6 }]}>
                   {([{ value: 'pending', label: 'Pending' }, { value: 'in_progress', label: 'In progress' }, { value: 'completed', label: 'Completed' }, { value: 'cancelled', label: 'Cancelled' }] as const).map(option => <Pressable key={option.value} onPress={() => setEditStatus(option.value)}
-                    style={[styles.editChoice, { backgroundColor: editStatus === option.value ? colors.primary : colors.surface, borderColor: colors.border }]}>
-                    <Text style={{ color: editStatus === option.value ? colors.onPrimary : colors.text, fontWeight: '700' }}>{option.label}</Text>
+                    style={[styles.editChoice, { minHeight: 30, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 7, backgroundColor: editStatus === option.value ? colors.primary : colors.surface, borderColor: colors.border }]}>
+                    <Text style={{ color: editStatus === option.value ? colors.onPrimary : colors.text, fontSize: 11, fontWeight: '700' }}>{option.label}</Text>
                   </Pressable>)}
                 </View>
 
