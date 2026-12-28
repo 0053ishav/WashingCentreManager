@@ -4750,7 +4750,6 @@ packages:
     resolution: {directory: apps/mobile/modules/direct-downloads, type: directory}
     peerDependencies:
       expo: '*'
-      expo-modules-core: '*'
 
   wcwidth@1.0.1:
     resolution: {integrity: sha512-XHPEwS0q6TaxcvG85+8EYkbiCux2XtWG2mkc47Ng2A77BQu9+DqIOJldST4HgPkuea7dvKSj5VgX3P1d4rW8Tg==}
