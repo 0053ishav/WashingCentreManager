@@ -1074,7 +1074,7 @@ export default function WashDetailsScreen() {
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>2. Select service</Text>
                 {editServicesQuery.isPending ? <ActivityIndicator color={colors.primary} /> : null}
                 {(editServicesQuery.data ?? []).filter(service => service.vehicle_categories?.includes(editCategory)).map(service => {
-                  const selected = editServiceName === service.name && Number(editPrice) === Number(service.price);
+                  const selected = editServiceId === service.id;
                   return (
                     <Pressable key={service.id}
                       onPress={() => { setEditServiceId(service.id); setEditServiceName(service.name); setEditPrice(String(service.price)); setEditError(null); }}
