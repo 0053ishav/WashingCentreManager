@@ -158,7 +158,6 @@ export default function ServicesScreen() {
     },
     onSuccess: async () => {
       resetForm();
-      await queryClient.invalidateQueries({ queryKey: ['workspace-vehicle-category-icons', workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ['wash-services-all', workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ['wash-services', workspaceId] });
     },
