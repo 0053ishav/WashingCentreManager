@@ -164,7 +164,6 @@ export default function WashDetailsScreen() {
   const [editStatus, setEditStatus] = useState<WashStatus>('pending');
   const [editPaymentReceived, setEditPaymentReceived] = useState(false);
   const [editPaymentMethod, setEditPaymentMethod] = useState<PaymentMethod>('cash');
-  const [editVehicleDetailsExpanded, setEditVehicleDetailsExpanded] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [editingVehicle, setEditingVehicle] = useState(false);
   const [vehicleEditorMode, setVehicleEditorMode] = useState<'edit' | 'existing' | 'new'>('edit');
@@ -727,7 +726,6 @@ export default function WashDetailsScreen() {
     setEditRegistration(details.vehicle?.registration_number ?? '');
     setEditStatus(details.wash.status);
     setEditPaymentReceived(false);
-    setEditVehicleDetailsExpanded(false);
     setEditError(null);
     setEditingWash(true);
   };
