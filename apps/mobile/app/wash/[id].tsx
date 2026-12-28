@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { SymbolView } from 'expo-symbols';
 import * as Print from 'expo-print';
-import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system/legacy';
 import {
   ActivityIndicator,
   Alert,
@@ -11,6 +11,7 @@ import {
   Linking,
   Modal,
   Pressable,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -609,9 +610,32 @@ export default function WashDetailsScreen() {
     ].filter(Boolean).join('\n');
   };
   const shareReceipt = () => { if (details) void Share.share({ title: 'Wash receipt', message: receiptText() }); };
+  const saveExportFile = async (filename: string, content: string, mimeType: string, isBase64 = false) => {
+    if (Platform.OS === 'android') {
+      const initialUri = FileSystem.StorageAccessFramework.getUriForDirectoryInRoot('Download');
+      const permission = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync(initialUri);
+      if (!permission.granted) return false;
+      const fileUri = await FileSystem.StorageAccessFramework.createFileAsync(permission.directoryUri, filename, mimeType);
+      await FileSystem.writeAsStringAsync(fileUri, content, {
+        encoding: isBase64 ? FileSystem.EncodingType.Base64 : FileSystem.EncodingType.UTF8,
+      });
+      Alert.alert('Download complete', filename + ' saved to the selected folder.');
+      return true;
+    }
+    if (!FileSystem.documentDirectory) throw new Error('A local documents folder is unavailable on this device.');
+    const fileUri = FileSystem.documentDirectory + filename;
+    await FileSystem.writeAsStringAsync(fileUri, content, {
+      encoding: isBase64 ? FileSystem.EncodingType.Base64 : FileSystem.EncodingType.UTF8,
+    });
+    Alert.alert('Saved', filename + ' saved to app documents.');
+    return true;
+  };
   const exportWash = async (format: 'txt' | 'csv' | 'pdf') => {
     if (!details) return;
-    if (format === 'pdf') {
+    const washNumber = 'W-' + String(details.wash.wash_number).padStart(4, '0');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const filename = 'wash-' + washNumber + '-' + stamp + '.' + format;
+    try {    if (format === 'pdf') {
       const appIconDataUri = await getAppIconDataUri();
       const paymentRows = payments.length
         ? payments.map(payment => `
@@ -679,14 +703,8 @@ export default function WashDetailsScreen() {
 </body></html>`;
       try {
         const file = await Print.printToFileAsync({ html, width: 595, height: 842 });
-        await Sharing.shareAsync(file.uri, {
-          mimeType: 'application/pdf',
-          dialogTitle: 'Share wash report PDF',
-          UTI: 'com.adobe.pdf',
-        });
-      } catch (error) {
-        Alert.alert('Could not export PDF', error instanceof Error ? error.message : 'Please try again.');
-      }
+        const pdfBase64 = await FileSystem.readAsStringAsync(file.uri, { encoding: FileSystem.EncodingType.Base64 });
+        await saveExportFile(filename, pdfBase64, 'application/pdf', true);
       return;
     }
     if (format === 'txt') {
@@ -1270,7 +1288,7 @@ export default function WashDetailsScreen() {
               </Pressable>
             </View>
             <Text style={[styles.exportTitle, { color: colors.text }]}>Export wash details</Text>
-            <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>Choose a format to share this wash record.</Text>
+            <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>Choose a format to download this wash record.</Text>
             <Pressable
               accessibilityRole="button"
               onPress={() => { setExportModalVisible(false); void exportWash('pdf'); }}
