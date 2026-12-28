@@ -456,6 +456,7 @@ export default function NewWashScreen() {
                   { backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border },
                 ]}
               >
+                <Text style={{ fontSize: 13 }}>{getIconEmoji(categoryIcons[item] ?? defaultVehicleIcon(item))}</Text>
                 <Text style={{ color: selected ? colors.onPrimary : colors.text, fontSize: 11, fontWeight: '700' }}>{categoryLabel(item)}</Text>
               </Pressable>
             );
@@ -663,7 +664,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 14, fontWeight: '800' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
   categoryChoice: { minHeight: 36, borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
-  category: { minHeight: 30, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 5 },
+  category: { minHeight: 30, borderWidth: 1, borderRadius: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 5 },
   addCategoryChoice: { width: 30, height: 30, borderWidth: 1, borderStyle: 'dashed', borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   addCategoryRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   categoryInput: { flex: 1, minHeight: 42, borderWidth: 1, borderRadius: 9, paddingHorizontal: 11, fontSize: 13 },
