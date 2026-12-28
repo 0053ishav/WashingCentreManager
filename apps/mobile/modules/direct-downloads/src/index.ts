@@ -1,7 +1,14 @@
 import { requireNativeModule } from 'expo-modules-core';
 
 export type DirectDownloadsModule = {
-  saveToDownloads(filename: string, mimeType: string, content: string, isBase64: boolean): Promise<string>;
+  requestNotificationPermission(): Promise<{ granted?: boolean }>;
+  saveToDownloads(
+    filename: string,
+    mimeType: string,
+    content: string,
+    isBase64: boolean,
+    showNotification: boolean,
+  ): Promise<string>;
 };
 
 export default requireNativeModule<DirectDownloadsModule>('DirectDownloads');
