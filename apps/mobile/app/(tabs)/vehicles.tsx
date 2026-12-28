@@ -37,6 +37,7 @@ export default function VehiclesScreen() {
   const [registration, setRegistration] = useState('');
   const [category, setCategory] = useState('car');
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [showAddCategoryForm, setShowAddCategoryForm] = useState(false);
   const [addingCategory, setAddingCategory] = useState(false);
   const [model, setModel] = useState('');
   const [customerId, setCustomerId] = useState<string | null>(null);
@@ -151,6 +152,7 @@ export default function VehiclesScreen() {
       if (error) throw error;
       setCategory(categoryKey);
       setNewCategoryName('');
+      setShowAddCategoryForm(false);
       await queryClient.invalidateQueries({ queryKey: ['vehicle-form-categories', workspaceId] });
     } catch (error) {
       setDialog({ title: 'Could not add category', message: error instanceof Error ? error.message : 'Please try again.' });
@@ -358,8 +360,19 @@ export default function VehiclesScreen() {
                   <Pressable key={value} onPress={() => setCategory(value)} accessibilityRole="radio" accessibilityState={{ checked: category === value }} style={[styles.choice, { backgroundColor: category === value ? colors.primary : colors.background, borderColor: category === value ? colors.primary : colors.border }]}>
                     <Text style={{ color: category === value ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '700' }}>{value.split('_').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ')}</Text>
                   </Pressable>
-                ))}</View>
-                {activeMembership?.role === 'owner' ? (
+                  {activeMembership?.role === 'owner' ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Add vehicle category"
+                      onPress={() => setShowAddCategoryForm(value => !value)}
+                      style={[styles.addCategoryChoice, { backgroundColor: colors.background, borderColor: colors.border }]}
+                    >
+                      <Text style={{ color: colors.primary, fontSize: 17, fontWeight: '800' }}>＋</Text>
+                      <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>Add category</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+                {activeMembership?.role === 'owner' && showAddCategoryForm ? (
                   <View style={styles.addCategoryRow}>
                     <TextInput
                       value={newCategoryName}
@@ -465,6 +478,7 @@ const styles = StyleSheet.create({
   input: { minHeight: 48, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, fontSize: 15 },
   notesInput: { minHeight: 90, paddingTop: 12, textAlignVertical: 'top' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  addCategoryChoice: { minHeight: 38, borderWidth: 1, borderStyle: 'dashed', borderRadius: 9, paddingHorizontal: 11, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 5 },
   addCategoryRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   categoryInput: { flex: 1, minHeight: 42, borderWidth: 1, borderRadius: 9, paddingHorizontal: 11, fontSize: 13 },
   addCategoryButton: { minWidth: 64, minHeight: 42, borderRadius: 9, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
