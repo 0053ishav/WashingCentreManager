@@ -43,7 +43,7 @@ export default function NewWashScreen() {
   const [paymentReceived, setPaymentReceived] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'upi' | 'card' | 'other'>('cash');
   const [notes, setNotes] = useState('');
-  const [vehicleDetailsExpanded, setVehicleDetailsExpanded] = useState(false);
+  const [vehicleDetailsExpanded, setVehicleDetailsExpanded] = useState(true);
   const [registrationNumber, setRegistrationNumber] = useState('');
   const [customerSearch, setCustomerSearch] = useState('');
   const [vehicleSearch, setVehicleSearch] = useState('');
@@ -211,28 +211,6 @@ export default function NewWashScreen() {
           <Text style={[styles.subtitle, { color: colors.mutedText }]}>Choose the vehicle category and a service that covers it. The service price is applied automatically.</Text>
         </View>
 
-        <Text style={[styles.label, { color: colors.text }]}>Customer (optional)</Text>
-        <Text style={[styles.subtitle, { color: colors.mutedText }]}>Choose a saved customer or keep this as a walk-in wash.</Text>
-        <TextInput value={customerSearch} onChangeText={setCustomerSearch} placeholder="Search customer no., name or phone" placeholderTextColor={colors.mutedText}
-          style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
-        <View style={styles.pickerResults}>
-          <Pressable onPress={() => { setCustomerId(null); setVehicleId(null); }} style={[styles.pickerOption, { backgroundColor: customerId === null ? colors.primary : colors.surface, borderColor: colors.border }]}>
-            <Text style={{ color: customerId === null ? colors.onPrimary : colors.text, fontWeight: '700' }}>Walk-in / no customer</Text>
-          </Pressable>
-          {filteredCustomers.map((customer) => {
-            const selected = customer.id === customerId;
-            return <Pressable key={customer.id} onPress={() => { setCustomerId(customer.id); setCustomerSearch(''); }} style={[styles.pickerOption, { backgroundColor: selected ? colors.primary : colors.surface, borderColor: colors.border }]}>
-              <Text style={{ color: selected ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'C-' + String(customer.customer_number).padStart(4, '0')}</Text>
-              <Text style={{ color: selected ? colors.onPrimary : colors.text, fontWeight: '700' }}>{customer.name}</Text>
-              {customer.phone ? <Text style={{ color: selected ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{customer.phone}</Text> : null}
-            </Pressable>;
-          })}
-          <Pressable onPress={() => router.push('/(tabs)/customers')} style={[styles.pickerOption, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={{ color: colors.primary, fontWeight: '800' }}>＋ Add customer</Text>
-          </Pressable>
-        </View>
-        {customersQuery.error ? <Text style={{ color: colors.danger, fontSize: 11 }}>Couldn't load customers. You can still save this as a walk-in wash.</Text> : null}
-
         <Text style={[styles.label, { color: colors.text }]}>Saved vehicle (optional)</Text>
         <TextInput value={vehicleSearch} onChangeText={setVehicleSearch} placeholder="Search vehicle no., registration or model" placeholderTextColor={colors.mutedText}
           style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
@@ -308,6 +286,28 @@ export default function NewWashScreen() {
             />
           </View>
         ) : null}
+
+        <Text style={[styles.label, { color: colors.text }]}>Customer (optional)</Text>
+        <Text style={[styles.subtitle, { color: colors.mutedText }]}>Choose a saved customer or keep this as a walk-in wash.</Text>
+        <TextInput value={customerSearch} onChangeText={setCustomerSearch} placeholder="Search customer no., name or phone" placeholderTextColor={colors.mutedText}
+          style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
+        <View style={styles.pickerResults}>
+          <Pressable onPress={() => { setCustomerId(null); setVehicleId(null); }} style={[styles.pickerOption, { backgroundColor: customerId === null ? colors.primary : colors.surface, borderColor: colors.border }]}>
+            <Text style={{ color: customerId === null ? colors.onPrimary : colors.text, fontWeight: '700' }}>Walk-in / no customer</Text>
+          </Pressable>
+          {filteredCustomers.map((customer) => {
+            const selected = customer.id === customerId;
+            return <Pressable key={customer.id} onPress={() => { setCustomerId(customer.id); setCustomerSearch(''); }} style={[styles.pickerOption, { backgroundColor: selected ? colors.primary : colors.surface, borderColor: colors.border }]}>
+              <Text style={{ color: selected ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'C-' + String(customer.customer_number).padStart(4, '0')}</Text>
+              <Text style={{ color: selected ? colors.onPrimary : colors.text, fontWeight: '700' }}>{customer.name}</Text>
+              {customer.phone ? <Text style={{ color: selected ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{customer.phone}</Text> : null}
+            </Pressable>;
+          })}
+          <Pressable onPress={() => router.push('/(tabs)/customers')} style={[styles.pickerOption, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={{ color: colors.primary, fontWeight: '800' }}>＋ Add customer</Text>
+          </Pressable>
+        </View>
+        {customersQuery.error ? <Text style={{ color: colors.danger, fontSize: 11 }}>Couldn't load customers. You can still save this as a walk-in wash.</Text> : null}
 
         <View style={styles.serviceHeading}>
           <Text style={[styles.label, { color: colors.text }]}>2. Select service</Text>
@@ -458,31 +458,31 @@ export default function NewWashScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, padding: 16, gap: 14, paddingBottom: 36 },
-  navigationHeader: { flexDirection: 'row', alignItems: 'center', gap: 13, marginBottom: 2 },
-  backButton: { width: 42, height: 42, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  container: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 12, gap: 10, paddingBottom: 30 },
+  navigationHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 4 },
+  backButton: { width: 42, height: 42, borderWidth: 1, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   backIcon: { fontSize: 32, lineHeight: 34, marginTop: -4 },
-  headerTitle: { fontSize: 24, fontWeight: '800' },
-  subtitle: { fontSize: 11, lineHeight: 17 },
-  label: { fontSize: 14, fontWeight: '800' },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
-  category: { minHeight: 72, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 16 },
+  headerTitle: { fontSize: 25, fontWeight: '800', letterSpacing: -0.5 },
+  subtitle: { fontSize: 11, lineHeight: 15 },
+  label: { fontSize: 14, fontWeight: '800', marginTop: 3 },
+  choices: { flexDirection: 'row', flexWrap: 'nowrap', gap: 8 },
+  category: { flex: 1, minHeight: 54, borderWidth: 1.5, borderRadius: 13, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 8 },
   detailsToggle: { borderWidth: 1, borderRadius: 12, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
   detailsCard: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 9 },
   serviceHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
   statusChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pickerResults: { gap: 6 },
-  pickerOption: { minHeight: 42, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center', gap: 2 },
-  paymentSection: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 10 },
-  statusOption: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
-  service: { borderWidth: 1, borderRadius: 12, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  serviceVehicleIcon: { width: 40, height: 40, borderWidth: 1, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  serviceVehicleEmoji: { fontSize: 21 },
-  serviceName: { fontSize: 15, fontWeight: '700' },
-  selectedSummary: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 4 },
+  pickerResults: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  pickerOption: { minHeight: 40, borderWidth: 1, borderRadius: 11, paddingHorizontal: 11, paddingVertical: 7, justifyContent: 'center', gap: 2 },
+  paymentSection: { borderWidth: 0, borderRadius: 12, padding: 0, gap: 9, backgroundColor: 'transparent' },
+  statusOption: { flexGrow: 1, minHeight: 44, borderWidth: 1.5, borderRadius: 12, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
+  service: { borderWidth: 1.5, borderRadius: 13, paddingHorizontal: 13, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  serviceVehicleIcon: { width: 34, height: 34, borderWidth: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  serviceVehicleEmoji: { fontSize: 18 },
+  serviceName: { fontSize: 14, fontWeight: '700' },
+  selectedSummary: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 4 },
   total: { fontSize: 22, fontWeight: '800', marginTop: 2 },
-  input: { minHeight: 48, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 16 },
+  input: { minHeight: 44, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, fontSize: 15 },
   notes: { minHeight: 76, textAlignVertical: 'top', paddingTop: 12 },
   empty: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 11, padding: 15, gap: 7 },
-  submit: { minHeight: 54, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  submit: { minHeight: 54, borderRadius: 13, alignItems: 'center', justifyContent: 'center', marginTop: 5 },
 });
