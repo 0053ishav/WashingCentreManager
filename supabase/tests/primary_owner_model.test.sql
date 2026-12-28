@@ -195,14 +195,14 @@ select extensions.is(
 
 -- Direct table writes must not bypass the RPC authorization boundary.
 select extensions.throws_ok(
-  $sql$update public.workspace_members set is_primary_owner = false where id = current_setting('test.membership_primary')::uuid$sql$,
+  'update public.workspace_members set is_primary_owner = false where id = current_setting(''test.membership_primary'')::uuid',
   '42501',
   null,
   'Authenticated users cannot directly clear the primary-owner flag'
 );
 
 select extensions.throws_ok(
-  $sql$delete from public.workspace_members where id = current_setting('test.membership_primary')::uuid$sql$,
+  'delete from public.workspace_members where id = current_setting(''test.membership_primary'')::uuid',
   '42501',
   null,
   'Authenticated users cannot directly delete the primary owner membership'
