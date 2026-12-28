@@ -617,13 +617,7 @@ export default function WashDetailsScreen() {
       // Keep the four-argument native API compatible with already-installed builds.
       await DirectDownloads.saveToDownloads(filename, mimeType, content, isBase64);
 
-      if (!supportsPermissionRequest) {
-        setAppAlert({
-          title: 'Download complete',
-          message: filename + ' saved to Downloads. This installed app build does not include notification permission support; install the latest Android build to enable it.',
-          variant: 'success',
-        });
-      } else if (notificationPermission.granted === true) {
+      if (notificationPermission.granted === true || !supportsPermissionRequest) {
         setAppAlert({
           title: 'Download complete',
           message: filename + ' saved to Downloads.',
