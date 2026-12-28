@@ -130,7 +130,7 @@ export default function WashDetailsScreen() {
   const canManage = activeMembership?.role !== 'viewer';
   const workspaceVehicleCategoriesQuery = useWorkspaceVehicleCategories(supabase, workspaceId);
   const categoryIcons = workspaceVehicleCategoriesQuery.data?.icons ?? {};
-  const vehicleCategories = workspaceVehicleCategoriesQuery.data?.values ?? [];
+  const vehicleCategories: string[] = workspaceVehicleCategoriesQuery.data?.values ?? [];
 
   const [paymentExpanded, setPaymentExpanded] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState('');
@@ -707,7 +707,7 @@ export default function WashDetailsScreen() {
     <div class="item"><div class="label">Phone</div><div class="value">${escapeHtml(details.customer?.phone ?? '—')}</div></div>
     <div class="item"><div class="label">Vehicle number</div><div class="value">${details.vehicle ? 'V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : '—'}</div></div>
     <div class="item"><div class="label">Vehicle registration</div><div class="value">${escapeHtml(details.vehicle?.registration_number ?? '—')}</div></div>
-    <div class="item"><div class="label">Vehicle</div><div class="value">${escapeHtml(details.vehicle?.make_model || details.vehicle?.vehicle_type || label(details.wash.vehicle_category))}</div></div>
+    <div class="item"><div class="label">Vehicle</div><div class="value">${escapeHtml(details.vehicle?.make_model || label(details.vehicle?.vehicle_category ?? details.wash.vehicle_category))}</div></div>
   </div>
   <h2>Wash details</h2>
   <div class="grid">
@@ -1097,7 +1097,7 @@ export default function WashDetailsScreen() {
 
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>2. Select service</Text>
                 {editServicesQuery.isPending ? <ActivityIndicator color={colors.primary} /> : null}
-                {(editServicesQuery.data ?? []).filter(service => (service.vehicle_categories ?? []).some(category => normalizeVehicleCategoryKey(category) === editCategory)).map(service => {
+                {(editServicesQuery.data ?? []).filter(service => (service.vehicle_categories ?? []).some((category: string) => normalizeVehicleCategoryKey(category) === editCategory)).map(service => {
                   const selected = editServiceId === service.id;
                   return (
                     <Pressable key={service.id}
@@ -1110,7 +1110,7 @@ export default function WashDetailsScreen() {
                       </View>
                       <View style={{ flex: 1, gap: 3 }}>
                         <Text style={{ color: colors.text, fontWeight: '800' }}>{service.name}</Text>
-                        {(service.vehicle_categories ?? []).some(category => normalizeVehicleCategoryKey(category) === 'car') ? (
+                        {(service.vehicle_categories ?? []).some((category: string) => normalizeVehicleCategoryKey(category) === 'car') ? (
                           <Text style={{ color: colors.mutedText, fontSize: 11 }}>
                             Sizes: {service.car_sizes?.length ? service.car_sizes.map(label).join(', ') : 'All sizes'} · Colours: {service.car_colors?.length ? service.car_colors.map(label).join(', ') : 'All colours'}
                           </Text>
