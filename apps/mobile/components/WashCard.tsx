@@ -82,7 +82,7 @@ export default function WashCard({ wash, paidAmount, colors, vehicleEmoji, onPre
       </Pressable>
       {onComplete ? (
         <Pressable accessibilityRole="button" accessibilityLabel={`Mark wash W-${String(wash.wash_number).padStart(4, '0')} as completed`} disabled={completeDisabled} onPress={onComplete} style={[styles.completeButton, { backgroundColor: colors.primary, opacity: completeDisabled ? 0.55 : 1 }]}>
-          <Text style={[styles.completeButtonText, { color: colors.onPrimary }]}>✓</Text>
+          <Text style={[styles.completeButtonText, { color: colors.onPrimary }]}>✓  Mark completed</Text>
         </Pressable>
       ) : null}
     </View>
