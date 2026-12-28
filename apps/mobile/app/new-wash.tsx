@@ -278,7 +278,7 @@ export default function NewWashScreen() {
             style={[styles.vehiclePickerButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
           >
             <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>
-              {vehicleDropdownOpen ? 'Close' : vehicleId ? 'Change saved vehicle' : 'Select existing vehicle'}⌄
+              {vehicleDropdownOpen ? 'Close' : vehicleId ? 'Change saved vehicle' : 'Select existing vehicle'}
             </Text>
           </Pressable>
           {vehicleId ? (
@@ -329,7 +329,7 @@ export default function NewWashScreen() {
               <Text style={[styles.dropdownTitle, { color: colors.text }]}>{customerId ? (customersQuery.data ?? []).find(c => c.id === customerId)?.name ?? 'Selected customer' : 'Walk-in customer'}</Text>
               <Text style={[styles.subtitle, { color: colors.mutedText }]}>{customerId ? 'Customer linked to this wash' : 'Link a saved customer (optional)'}</Text>
             </View>
-            <Text style={{ color: colors.primary, fontWeight: '800' }}>{customerDropdownOpen ? 'Close' : 'Select'}⌄</Text>
+            <Text style={{ color: colors.primary, fontWeight: '800' }}>{customerDropdownOpen ? 'Close' : 'Select'}</Text>
           </Pressable>
           {customerDropdownOpen ? <View style={[styles.dropdownPanel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <TextInput value={customerSearch} onChangeText={setCustomerSearch} placeholder="Search customer no., name or phone" placeholderTextColor={colors.mutedText}
