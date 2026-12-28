@@ -24,61 +24,111 @@ type Props = {
   onPress: () => void;
   onComplete?: () => void;
   completeDisabled?: boolean;
+  variant?: 'history' | 'compact';
 };
 
 function washStatus(status: string) {
   switch (status) {
-    case 'pending': return { label: 'Pending', color: '#D97706', background: '#D9770618' };
-    case 'in_progress': return { label: 'In progress', color: '#2563EB', background: '#2563EB18' };
-    case 'completed': return { label: 'Completed', color: '#16A34A', background: '#16A34A18' };
-    case 'cancelled': return { label: 'Cancelled', color: '#DC2626', background: '#DC262618' };
-    default: return { label: status.replace('_', ' '), color: '#64748B', background: '#64748B18' };
+    case 'pending': return { label: 'PENDING', color: '#D97706', background: '#D9770618' };
+    case 'in_progress': return { label: 'IN PROGRESS', color: '#2563EB', background: '#2563EB18' };
+    case 'completed': return { label: 'COMPLETED', color: '#16A34A', background: '#16A34A18' };
+    case 'cancelled': return { label: 'CANCELLED', color: '#DC2626', background: '#DC262618' };
+    default: return { label: status.replace('_', ' ').toUpperCase(), color: '#64748B', background: '#64748B18' };
   }
 }
 
-export default function WashCard({ wash, paidAmount, colors, vehicleEmoji, onPress, onComplete, completeDisabled }: Props) {
+function formatWashDate(value: string) {
+  const date = new Date(value);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  const day = sameDay(date, today) ? 'Today' : sameDay(date, yesterday) ? 'Yesterday' : date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  return day + ' · ' + date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+}
+
+export default function WashCard({ wash, paidAmount, colors, vehicleEmoji, onPress, onComplete, completeDisabled, variant = 'history' }: Props) {
   const price = Number(wash.price) || 0;
   const paid = Math.max(0, paidAmount);
   const due = Math.max(price - paid, 0);
-  const payment = due <= 0 ? { label: 'Paid', color: '#16A34A', background: '#16A34A18' }
-    : paid > 0 ? { label: 'Partially paid', color: '#D97706', background: '#D9770618' }
-    : { label: 'Unpaid', color: '#DC2626', background: '#DC262618' };
+  const payment = due <= 0 ? { label: '✓ PAID', color: '#16A34A', background: '#16A34A18' }
+    : paid > 0 ? { label: 'PARTIALLY PAID', color: '#D97706', background: '#D9770618' }
+    : { label: 'UNPAID', color: '#DC2626', background: '#DC262618' };
   const status = washStatus(wash.status);
-  const vehicleTitle = wash.registration_number || wash.make_model || (wash.vehicle_category ?? 'Vehicle').replaceAll('_', ' ').toUpperCase();
+  const registration = wash.registration_number?.trim();
+  const vehicleTitle = registration || wash.make_model || (wash.vehicle_category ?? 'Vehicle').replaceAll('_', ' ').toUpperCase();
+  const makeModel = wash.make_model && wash.make_model !== registration ? wash.make_model : null;
   const customer = [
     wash.customer_number ? 'C-' + String(wash.customer_number).padStart(4, '0') : null,
     wash.customer_name,
   ].filter(Boolean).join(' · ');
   const vehicleId = wash.vehicle_number ? 'V-' + String(wash.vehicle_number).padStart(4, '0') : null;
+  const compact = variant === 'compact';
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Open wash ${wash.wash_number} for ${vehicleTitle}`} onPress={onPress} style={styles.content}>
-        <View style={styles.topLine}>
-          <Text style={[styles.washNumber, { color: colors.primary }]}>W-{String(wash.wash_number).padStart(4, '0')}</Text>
-          <Text style={[styles.date, { color: colors.mutedText }]}>{new Date(wash.created_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</Text>
-        </View>
-        <View style={styles.vehicleLine}>
-          <View style={[styles.vehicleIcon, { backgroundColor: colors.background, borderColor: colors.border }]}>
-            <Text style={styles.vehicleEmoji}>{vehicleEmoji}</Text>
-          </View>
-          <View style={styles.vehicleText}>
-            <Text numberOfLines={1} style={[styles.vehicleTitle, { color: colors.text }]}>{vehicleTitle}</Text>
-            <Text numberOfLines={1} style={[styles.secondary, { color: colors.mutedText }]}>{[vehicleId, wash.make_model && wash.make_model !== vehicleTitle ? wash.make_model : null].filter(Boolean).join(' · ') || 'Vehicle details not linked'}</Text>
-          </View>
-          <Text style={[styles.price, { color: colors.text }]}>₹{price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</Text>
-        </View>
-        <View style={styles.infoLine}>
-          <Text numberOfLines={1} style={[styles.customer, { color: colors.text }]}>{customer || 'Customer not linked'}</Text>
-        </View>
-        <View style={styles.bottomLine}>
-          <Text numberOfLines={1} style={[styles.service, { color: colors.mutedText }]}>{wash.service_name}</Text>
-          <View style={styles.badges}>
-            <View style={[styles.badge, { backgroundColor: status.background }]}><Text style={[styles.badgeText, { color: status.color }]}>{status.label}</Text></View>
-            <View style={[styles.badge, { backgroundColor: payment.background }]}><Text style={[styles.badgeText, { color: payment.color }]}>{payment.label}</Text></View>
-          </View>
-        </View>
-        {due > 0 ? <Text style={[styles.due, { color: payment.color }]}>Due: ₹{due.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</Text> : null}
+    <View style={[styles.card, compact ? styles.compactCard : styles.historyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Open wash W-${String(wash.wash_number).padStart(4, '0')} for ${vehicleTitle}`} onPress={onPress} style={compact ? styles.compactContent : styles.historyContent}>
+        {compact ? (
+          <>
+            <View style={styles.compactIcon}><Text style={styles.compactEmoji}>{vehicleEmoji}</Text></View>
+            <View style={styles.compactMain}>
+              <View style={styles.compactTop}>
+                <Text style={[styles.compactWashNo, { color: colors.primary }]}>W-{String(wash.wash_number).padStart(4, '0')}</Text>
+                <Text style={[styles.compactDate, { color: colors.mutedText }]}>{formatWashDate(wash.created_at)}</Text>
+              </View>
+              <Text numberOfLines={1} style={[styles.compactVehicle, { color: colors.text }]}>{vehicleTitle}</Text>
+              <Text numberOfLines={1} style={[styles.compactMeta, { color: colors.mutedText }]}>{[makeModel, customer || 'Customer not linked'].filter(Boolean).join(' · ')}</Text>
+              <View style={styles.compactBottom}>
+                <Text numberOfLines={1} style={[styles.compactService, { color: colors.mutedText }]}>{wash.service_name}</Text>
+                <Text style={[styles.compactAmount, { color: colors.text }]}>₹{price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</Text>
+                <Text style={[styles.compactPayment, { color: payment.color }]}>{payment.label}</Text>
+              </View>
+            </View>
+            <View style={[styles.compactStatus, { backgroundColor: status.background }]}>
+              <Text style={[styles.compactStatusText, { color: status.color }]}>{status.label}</Text>
+            </View>
+          </>
+        ) : (
+          <>
+            <View style={styles.historyTop}>
+              <View style={styles.historyIdentity}>
+                <Text style={[styles.historyWashNo, { color: colors.primary }]}>W-{String(wash.wash_number).padStart(4, '0')}</Text>
+                <Text style={[styles.historyDate, { color: colors.mutedText }]}>{formatWashDate(wash.created_at)}</Text>
+              </View>
+              <View style={[styles.statusBadge, { backgroundColor: status.background }]}>
+                <Text style={[styles.statusText, { color: status.color }]}>{status.label}</Text>
+              </View>
+            </View>
+            <View style={styles.historyVehicle}>
+              <View style={[styles.historyIcon, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                <Text style={styles.historyEmoji}>{vehicleEmoji}</Text>
+              </View>
+              <View style={styles.historyVehicleText}>
+                <Text numberOfLines={1} style={[styles.registration, { color: colors.text }]}>{vehicleTitle}</Text>
+                <Text numberOfLines={1} style={[styles.makeModel, { color: colors.mutedText }]}>{[makeModel || (!registration ? null : null), vehicleId].filter(Boolean).join(' · ') || 'Vehicle details not linked'}</Text>
+              </View>
+            </View>
+            <Text numberOfLines={1} style={[styles.historyCustomer, { color: colors.text }]}>{customer || 'Customer not linked'}</Text>
+            <View style={[styles.historyDivider, { backgroundColor: colors.border }]} />
+            <View style={styles.historyBottom}>
+              <View style={styles.serviceBlock}>
+                <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>SERVICE</Text>
+                <Text numberOfLines={1} style={[styles.serviceName, { color: colors.text }]}>{wash.service_name}</Text>
+              </View>
+              <View style={styles.amountBlock}>
+                <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>TOTAL AMOUNT</Text>
+                <Text style={[styles.totalAmount, { color: colors.text }]}>₹{price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</Text>
+              </View>
+            </View>
+            <View style={styles.historyPaymentRow}>
+              <View style={[styles.paymentBadge, { backgroundColor: payment.background }]}>
+                <Text style={[styles.paymentText, { color: payment.color }]}>{payment.label}</Text>
+              </View>
+              {due > 0 ? <Text style={[styles.dueText, { color: payment.color }]}>Due ₹{due.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</Text> : null}
+              <Text style={[styles.tapHint, { color: colors.mutedText }]}>Tap card to view details →</Text>
+            </View>
+          </>
+        )}
       </Pressable>
       {onComplete ? (
         <Pressable accessibilityRole="button" accessibilityLabel={`Mark wash W-${String(wash.wash_number).padStart(4, '0')} as completed`} disabled={completeDisabled} onPress={onComplete} style={[styles.completeButton, { backgroundColor: colors.primary, opacity: completeDisabled ? 0.55 : 1 }]}>
@@ -90,26 +140,50 @@ export default function WashCard({ wash, paidAmount, colors, vehicleEmoji, onPre
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 9 },
-  content: { gap: 9 },
-  topLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  washNumber: { fontSize: 12, fontWeight: '900', letterSpacing: 0.3 },
-  date: { fontSize: 10, fontWeight: '600' },
-  vehicleLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  vehicleIcon: { width: 42, height: 42, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  vehicleEmoji: { fontSize: 22 },
-  vehicleText: { flex: 1, gap: 3 },
-  vehicleTitle: { fontSize: 17, fontWeight: '900' },
-  secondary: { fontSize: 11 },
-  price: { fontSize: 16, fontWeight: '900' },
-  infoLine: { paddingLeft: 52 },
-  customer: { fontSize: 12, fontWeight: '700' },
-  bottomLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  service: { flex: 1, fontSize: 11, fontWeight: '600' },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 5 },
-  badge: { borderRadius: 7, paddingHorizontal: 8, paddingVertical: 5 },
-  badgeText: { fontSize: 10, fontWeight: '800' },
-  due: { paddingLeft: 52, fontSize: 11, fontWeight: '800' },
+  card: { borderWidth: 1, borderRadius: 14 },
+  historyCard: { padding: 14, gap: 12 },
+  historyContent: { gap: 12 },
+  historyTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  historyIdentity: { gap: 3 },
+  historyWashNo: { fontSize: 15, fontWeight: '900', letterSpacing: 0.4 },
+  historyDate: { fontSize: 12, fontWeight: '600' },
+  statusBadge: { borderRadius: 7, paddingHorizontal: 9, paddingVertical: 6 },
+  statusText: { fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
+  historyVehicle: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  historyIcon: { width: 54, height: 54, borderWidth: 1, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  historyEmoji: { fontSize: 30 },
+  historyVehicleText: { flex: 1, gap: 3 },
+  registration: { fontSize: 22, fontWeight: '900', letterSpacing: 0.2 },
+  makeModel: { fontSize: 13, fontWeight: '600' },
+  historyCustomer: { fontSize: 14, fontWeight: '700', paddingLeft: 66 },
+  historyDivider: { height: StyleSheet.hairlineWidth },
+  historyBottom: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
+  serviceBlock: { flex: 1, gap: 4 },
+  amountBlock: { alignItems: 'flex-end', gap: 4 },
+  fieldLabel: { fontSize: 9, fontWeight: '800', letterSpacing: 0.8 },
+  serviceName: { fontSize: 14, fontWeight: '800' },
+  totalAmount: { fontSize: 23, fontWeight: '900' },
+  historyPaymentRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  paymentBadge: { borderRadius: 7, paddingHorizontal: 9, paddingVertical: 6 },
+  paymentText: { fontSize: 10, fontWeight: '900' },
+  dueText: { fontSize: 11, fontWeight: '800' },
+  tapHint: { marginLeft: 'auto', fontSize: 10, fontWeight: '600' },
+  compactCard: { padding: 9 },
+  compactContent: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  compactIcon: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#64748B14' },
+  compactEmoji: { fontSize: 21 },
+  compactMain: { flex: 1, gap: 3 },
+  compactTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  compactWashNo: { fontSize: 10, fontWeight: '900' },
+  compactDate: { fontSize: 9, fontWeight: '600' },
+  compactVehicle: { fontSize: 14, fontWeight: '900' },
+  compactMeta: { fontSize: 10, fontWeight: '600' },
+  compactBottom: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 2 },
+  compactService: { flex: 1, fontSize: 9, fontWeight: '600' },
+  compactAmount: { fontSize: 12, fontWeight: '900' },
+  compactPayment: { fontSize: 9, fontWeight: '900' },
+  compactStatus: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 5, alignSelf: 'flex-start' },
+  compactStatusText: { fontSize: 8, fontWeight: '900' },
   completeButton: { alignSelf: 'flex-end', borderRadius: 8, paddingHorizontal: 11, paddingVertical: 7, alignItems: 'center', justifyContent: 'center' },
   completeButtonText: { fontSize: 11, fontWeight: '900' },
 });
