@@ -11,6 +11,7 @@ insert into public.profiles (id, email) values
   ('test-promotable-manager', 'manager@example.invalid'),
   ('test-promotable-viewer', 'viewer@example.invalid'),
   ('test-removable-viewer', 'removable@example.invalid'),
+  ('test-manager-removable-viewer', 'manager-removable@example.invalid'),
   ('test-manager-actor', 'manager-actor@example.invalid');
 
 insert into public.workspaces (id, name, created_by) values
@@ -23,12 +24,14 @@ insert into public.workspace_members (workspace_id, user_id, role, is_primary_ow
   ('30000000-0000-4000-8000-000000000001', 'test-promotable-manager', 'manager', false),
   ('30000000-0000-4000-8000-000000000001', 'test-promotable-viewer', 'viewer', false),
   ('30000000-0000-4000-8000-000000000001', 'test-removable-viewer', 'viewer', false),
+  ('30000000-0000-4000-8000-000000000001', 'test-manager-removable-viewer', 'viewer', false),
   ('30000000-0000-4000-8000-000000000001', 'test-manager-actor', 'manager', false);
 
 -- Resolve fixture membership IDs before switching to the restricted authenticated role.
 select set_config('test.membership_viewer', (select id::text from public.workspace_members where user_id = 'test-promotable-viewer'), true);
 select set_config('test.membership_manager', (select id::text from public.workspace_members where user_id = 'test-promotable-manager'), true);
 select set_config('test.membership_removable_viewer', (select id::text from public.workspace_members where user_id = 'test-removable-viewer'), true);
+select set_config('test.membership_manager_removable_viewer', (select id::text from public.workspace_members where user_id = 'test-manager-removable-viewer'), true);
 select set_config('test.membership_secondary_remove', (select id::text from public.workspace_members where user_id = 'test-secondary-owner-remove'), true);
 select set_config('test.membership_secondary', (select id::text from public.workspace_members where user_id = 'test-secondary-owner'), true);
 select set_config('test.membership_primary', (select id::text from public.workspace_members where user_id = 'test-primary-owner'), true);
@@ -121,8 +124,8 @@ select extensions.throws_ok(
 
 select extensions.throws_ok(
   $$select public.remove_workspace_member(
-    current_setting('test.membership_removable_viewer')::uuid
-  )$$,
+    current_setting('test.membership_manager_removable_viewer')::uuid
+  )$,
   '42501',
   null,
   'Manager cannot remove members'
@@ -192,14 +195,14 @@ select extensions.is(
 
 -- Direct table writes must not bypass the RPC authorization boundary.
 select extensions.throws_ok(
-  $update public.workspace_members set is_primary_owner = false where id = current_setting('test.membership_primary')::uuid$,
+  $sql$update public.workspace_members set is_primary_owner = false where id = current_setting('test.membership_primary')::uuid$sql$,
   '42501',
   null,
   'Authenticated users cannot directly clear the primary-owner flag'
 );
 
 select extensions.throws_ok(
-  $delete from public.workspace_members where id = current_setting('test.membership_primary')::uuid$,
+  $sql$delete from public.workspace_members where id = current_setting('test.membership_primary')::uuid$sql$,
   '42501',
   null,
   'Authenticated users cannot directly delete the primary owner membership'
