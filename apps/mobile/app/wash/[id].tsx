@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { SymbolView } from 'expo-symbols';
 import * as Print from 'expo-print';
 import * as FileSystem from 'expo-file-system/legacy';
+import { requireNativeModule } from 'expo-modules-core';
 import {
   ActivityIndicator,
   Alert,
@@ -612,14 +613,11 @@ export default function WashDetailsScreen() {
   const shareReceipt = () => { if (details) void Share.share({ title: 'Wash receipt', message: receiptText() }); };
   const saveExportFile = async (filename: string, content: string, mimeType: string, isBase64 = false) => {
     if (Platform.OS === 'android') {
-      const initialUri = FileSystem.StorageAccessFramework.getUriForDirectoryInRoot('Download');
-      const permission = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync(initialUri);
-      if (!permission.granted) return false;
-      const fileUri = await FileSystem.StorageAccessFramework.createFileAsync(permission.directoryUri, filename, mimeType);
-      await FileSystem.writeAsStringAsync(fileUri, content, {
-        encoding: isBase64 ? FileSystem.EncodingType.Base64 : FileSystem.EncodingType.UTF8,
-      });
-      Alert.alert('Download complete', filename + ' saved to the selected folder.');
+      const downloads = requireNativeModule<{
+        saveToDownloads: (name: string, type: string, data: string, base64: boolean) => Promise<string>;
+      }>('DirectDownloads');
+      await downloads.saveToDownloads(filename, mimeType, content, isBase64);
+      Alert.alert('Download complete', filename + ' saved to Downloads.');
       return true;
     }
     if (!FileSystem.documentDirectory) throw new Error('A local documents folder is unavailable on this device.');
