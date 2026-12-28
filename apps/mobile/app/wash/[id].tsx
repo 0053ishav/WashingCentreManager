@@ -417,7 +417,7 @@ export default function WashDetailsScreen() {
     mutationFn: async () => {
       if (!workspaceId || !id || !details) throw new Error('Wash record is unavailable.');
       let vehicleId: string | null = null;
-      let nextCategory = vehicleCategory.trim().toLowerCase() || 'other';
+      const nextCategory = details.wash.vehicle_category ?? 'other';
       let linkedCustomerId = details.customer?.id ?? null;
 
       if (vehicleEditorMode === 'existing') {
