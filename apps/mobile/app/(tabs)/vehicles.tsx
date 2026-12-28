@@ -8,6 +8,7 @@ import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
 import { ICON_OPTIONS, getIconEmoji, defaultVehicleIcon } from '@/constants/icons';
+import { useWorkspaceVehicleCategories, normalizeVehicleCategoryKey as normalizeCategoryKey, workspaceVehicleCategoriesQueryKey } from '@/providers/workspace-vehicle-categories';
 
 type Vehicle = {
   id: string;
@@ -76,30 +77,7 @@ export default function VehiclesScreen() {
       return (data ?? []) as Customer[];
     },
   });
-  const categoriesQuery = useQuery({
-    queryKey: ['vehicle-form-categories', workspaceId],
-    enabled: Boolean(workspaceId),
-    queryFn: async () => {
-      const { data, error } = await supabase.from('workspace_vehicle_categories')
-        .select('category_key, icon_key').eq('workspace_id', workspaceId!).order('category_key');
-      if (error) throw error;
-      // Normalize category keys before rendering so legacy values such as "Car",
-      // "car", and " CAR " appear as one selectable category.
-      const unique = new Map<string, string>();
-      const icons: Record<string, string> = {};
-      const records: { category_key: string; icon_key: string | null }[] = [];
-      for (const value of data ?? []) {
-        const key = value.category_key.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-        if (key && !unique.has(key)) unique.set(key, key);
-        if (key && value.icon_key) icons[key] = value.icon_key;
-        if (key) records.push({ category_key: key, icon_key: value.icon_key ?? null });
-      }
-      for (const value of ['car', 'bike', 'other']) {
-        if (!unique.has(value)) unique.set(value, value);
-      }
-      return { values: [...unique.values()], icons, records };
-    },
-  });
+  const categoriesQuery = useWorkspaceVehicleCategories(supabase, workspaceId);
   const historyQuery = useQuery({
     queryKey: ['vehicle-history', workspaceId, expandedHistoryId],
     enabled: Boolean(workspaceId && expandedHistoryId),
@@ -168,7 +146,7 @@ export default function VehiclesScreen() {
       setNewCategoryName('');
       setNewCategoryIcon('car-front');
       setShowAddCategoryForm(false);
-      await queryClient.invalidateQueries({ queryKey: ['vehicle-form-categories', workspaceId] });
+      await queryClient.invalidateQueries({ queryKey: workspaceVehicleCategoriesQueryKey(workspaceId) });
     } catch (error) {
       setDialog({ title: 'Could not add category', message: error instanceof Error ? error.message : 'Please try again.' });
     } finally {
@@ -225,8 +203,8 @@ export default function VehiclesScreen() {
       setEditingCategoryKey(null);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['vehicle-form-categories', workspaceId] }),
-        queryClient.invalidateQueries({ queryKey: ['workspace-vehicle-categories', workspaceId] }),
-        queryClient.invalidateQueries({ queryKey: ['workspace-vehicle-category-icons', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: workspaceVehicleCategoriesQueryKey(workspaceId) }),
+        queryClient.invalidateQueries({ queryKey: workspaceVehicleCategoriesQueryKey(workspaceId) }),
         queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] }),
         queryClient.invalidateQueries({ queryKey: ['wash-services', workspaceId] }),
         queryClient.invalidateQueries({ queryKey: ['wash-services-all', workspaceId] }),
