@@ -36,6 +36,7 @@ type Wash = {
   wash_number: number;
   vehicle_id: string | null;
   customer_id: string | null;
+  wash_service_id: string | null;
   service_name: string;
   price: number | string;
   status: WashStatus;
@@ -151,6 +152,7 @@ export default function WashDetailsScreen() {
   const [editingWash, setEditingWash] = useState(false);
   const [exportModalVisible, setExportModalVisible] = useState(false);
   const [appAlert, setAppAlert] = useState<AppAlertConfig | null>(null);
+  const [editServiceId, setEditServiceId] = useState<string | null>(null);
   const [editServiceName, setEditServiceName] = useState('');
   const [editPrice, setEditPrice] = useState('');
   const [editNotes, setEditNotes] = useState('');
@@ -226,7 +228,7 @@ export default function WashDetailsScreen() {
     queryFn: async () => {
       const { data: washData, error: washError } = await supabase
         .from('wash_records')
-        .select('id, wash_number, vehicle_id, customer_id, service_name, price, status, notes, created_at, completed_at, vehicle_category')
+        .select('id, wash_number, vehicle_id, customer_id, wash_service_id, service_name, price, status, notes, created_at, completed_at, vehicle_category')
         .eq('id', id)
         .eq('workspace_id', workspaceId!)
         .maybeSingle();
@@ -386,6 +388,7 @@ export default function WashDetailsScreen() {
       }
 
       const { error } = await supabase.from('wash_records').update({
+        wash_service_id: editServiceId,
         service_name: serviceName,
         price,
         notes: editNotes.trim() || null,
@@ -728,6 +731,7 @@ export default function WashDetailsScreen() {
   const showExportOptions = () => setExportModalVisible(true);
   const openEditWash = () => {
     if (!details) return;
+    setEditServiceId(details.wash.wash_service_id ?? null);
     setEditServiceName(details.wash.service_name);
     setEditPrice(String(details.wash.price));
     setEditNotes(details.wash.notes ?? '');
@@ -1044,6 +1048,7 @@ export default function WashDetailsScreen() {
                         setEditVehicleDropdownOpen(false);
                         if (vehicle.vehicle_category && vehicle.vehicle_category !== editCategory) {
                           setEditCategory(vehicle.vehicle_category);
+                          setEditServiceId(null);
                           setEditServiceName('');
                           setEditPrice('');
                         }
@@ -1060,7 +1065,7 @@ export default function WashDetailsScreen() {
 
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>1. Vehicle category</Text>
                 <View style={styles.editChoiceRow}>
-                  {[...new Set((editServicesQuery.data ?? []).flatMap(service => service.vehicle_categories ?? []))].map(category => <Pressable key={category} onPress={() => { setEditCategory(category); setEditVehicleId(null); setEditServiceName(''); setEditPrice(''); }}
+                  {[...new Set((editServicesQuery.data ?? []).flatMap(service => service.vehicle_categories ?? []))].map(category => <Pressable key={category} onPress={() => { setEditCategory(category); setEditVehicleId(null); setEditServiceId(null); setEditServiceName(''); setEditPrice(''); }}
                     style={[styles.editChoice, { backgroundColor: editCategory === category ? colors.primary : colors.surface, borderColor: colors.border }]}>
                     <Text style={{ color: editCategory === category ? colors.onPrimary : colors.text, fontWeight: '700' }}>{label(category)}</Text>
                   </Pressable>)}
@@ -1072,7 +1077,7 @@ export default function WashDetailsScreen() {
                   const selected = editServiceName === service.name && Number(editPrice) === Number(service.price);
                   return (
                     <Pressable key={service.id}
-                      onPress={() => { setEditServiceName(service.name); setEditPrice(String(service.price)); setEditError(null); }}
+                      onPress={() => { setEditServiceId(service.id); setEditServiceName(service.name); setEditPrice(String(service.price)); setEditError(null); }}
                       accessibilityRole="radio"
                       accessibilityState={{ checked: selected }}
                       style={[styles.editServiceOption, { backgroundColor: colors.surface, borderColor: selected ? colors.primary : colors.border }]}>
@@ -1093,10 +1098,10 @@ export default function WashDetailsScreen() {
                   );
                 })}
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>Service name</Text>
-                <TextInput value={editServiceName} onChangeText={setEditServiceName} placeholder="Service name" placeholderTextColor={colors.mutedText}
+                <TextInput value={editServiceName} onChangeText={value => { setEditServiceName(value); setEditServiceId(null); }} placeholder="Service name" placeholderTextColor={colors.mutedText}
                   style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>Wash amount (₹)</Text>
-                <TextInput value={editPrice} onChangeText={setEditPrice} keyboardType="decimal-pad" placeholder="Amount" placeholderTextColor={colors.mutedText}
+                <TextInput value={editPrice} onChangeText={value => { setEditPrice(value); setEditServiceId(null); }} keyboardType="decimal-pad" placeholder="Amount" placeholderTextColor={colors.mutedText}
                   style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
 
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>3. Wash status</Text>
