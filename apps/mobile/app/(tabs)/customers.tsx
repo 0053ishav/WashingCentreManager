@@ -259,7 +259,7 @@ export default function CustomersScreen() {
           </Text>
         ) : null}
 
-        {query.isPending ? <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} /> : null}
+        {query.isPending ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /></View> : null}
         {query.error ? (
           <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.emptyTitle, { color: colors.text }]}>Couldn't load customers</Text>
@@ -422,6 +422,7 @@ export default function CustomersScreen() {
 
 const styles = StyleSheet.create({
   container: { flexGrow: 1, padding: 16, gap: 13 },
+  loading: { width: '100%', alignItems: 'center', justifyContent: 'center', paddingVertical: 24 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 3 },
   title: { fontSize: 24, fontWeight: '800' },
   subtitle: { fontSize: 11, lineHeight: 17 },
