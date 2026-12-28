@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SymbolView } from 'expo-symbols';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
@@ -21,26 +22,34 @@ type Customer = { id: string; customer_number: number; name: string; phone: stri
 export default function VehiclesScreen() {
   const router = useRouter();
   const supabase = useSupabase();
-  const client = useQueryClient();
+  const queryClient = useQueryClient();
   const { activeMembership } = useWorkspace();
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const workspaceId = activeMembership?.workspace_id;
   const canManage = activeMembership?.role !== 'viewer';
+
   const [search, setSearch] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
+  const [modalVisible, setModalVisible] = useState(false);
   const [editing, setEditing] = useState<Vehicle | null>(null);
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
   const [registration, setRegistration] = useState('');
   const [category, setCategory] = useState('car');
   const [model, setModel] = useState('');
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
+  const [dialog, setDialog] = useState<{ title: string; message: string; confirmLabel?: string; destructive?: boolean; onConfirm?: () => Promise<void> } | null>(null);
+  const [dialogBusy, setDialogBusy] = useState(false);
 
   const vehiclesQuery = useQuery({
-    queryKey: ['vehicles', workspaceId],
+    queryKey: ['vehicles', workspaceId, showArchived],
     enabled: Boolean(workspaceId),
     queryFn: async () => {
       const { data, error } = await supabase.from('vehicles')
         .select('id, vehicle_number, registration_number, vehicle_category, make_model, customer_id, notes')
-        .eq('workspace_id', workspaceId!).is('archived_at', null)
+        .eq('workspace_id', workspaceId!)
+        .filter('archived_at', showArchived ? 'not.is' : 'is', null)
         .order('created_at', { ascending: false }).limit(500);
       if (error) throw error;
       return (data ?? []) as Vehicle[];
@@ -68,12 +77,13 @@ export default function VehiclesScreen() {
     },
   });
   const historyQuery = useQuery({
-    queryKey: ['vehicle-history', workspaceId, editing?.id],
-    enabled: Boolean(workspaceId && editing?.id),
+    queryKey: ['vehicle-history', workspaceId, expandedHistoryId],
+    enabled: Boolean(workspaceId && expandedHistoryId),
     queryFn: async () => {
       const { data, error } = await supabase.from('wash_records')
         .select('id, wash_number, service_name, status, price, created_at')
-        .eq('workspace_id', workspaceId!).eq('vehicle_id', editing!.id)
+        .eq('workspace_id', workspaceId!).eq('vehicle_id', expandedHistoryId!)
+        .is('deleted_at', null)
         .order('created_at', { ascending: false }).limit(50);
       if (error) throw error;
       return data ?? [];
@@ -82,27 +92,38 @@ export default function VehiclesScreen() {
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return vehiclesQuery.data ?? [];
-    const customers = new Map((customersQuery.data ?? []).map(c => [c.id, ('C-' + String(c.customer_number).padStart(4, '0') + ' ' + c.name).toLowerCase()]));
-    return (vehiclesQuery.data ?? []).filter(v =>
-      ('V-' + String(v.vehicle_number).padStart(4, '0')).toLowerCase().includes(q) || (v.registration_number ?? '').toLowerCase().includes(q) ||
+    const customerLookup = new Map((customersQuery.data ?? []).map(c => [c.id, ('C-' + String(c.customer_number).padStart(4, '0') + ' ' + c.name).toLowerCase()]));
+    const rows = vehiclesQuery.data ?? [];
+    if (!q) return rows;
+    return rows.filter(v =>
+      ('V-' + String(v.vehicle_number).padStart(4, '0')).toLowerCase().includes(q) ||
+      (v.registration_number ?? '').toLowerCase().includes(q) ||
       (v.make_model ?? '').toLowerCase().includes(q) ||
       (v.vehicle_category ?? '').toLowerCase().includes(q) ||
-      (v.customer_id ? customers.get(v.customer_id)?.includes(q) : false)
+      (v.customer_id ? customerLookup.get(v.customer_id)?.includes(q) : false)
     );
   }, [search, vehiclesQuery.data, customersQuery.data]);
 
-  const reset = () => {
+  function resetForm() {
     setEditing(null); setRegistration(''); setCategory('car'); setModel(''); setCustomerId(null); setNotes('');
-  };
-  const startEdit = (vehicle: Vehicle) => {
-    setEditing(vehicle); setRegistration(vehicle.registration_number ?? '');
-    setCategory(vehicle.vehicle_category ?? 'car'); setModel(vehicle.make_model ?? '');
-    setCustomerId(vehicle.customer_id); setNotes(vehicle.notes ?? '');
-  };
+  }
+  function openNew() {
+    resetForm();
+    setModalVisible(true);
+  }
+  function openEdit(vehicle: Vehicle) {
+    setEditing(vehicle);
+    setRegistration(vehicle.registration_number ?? '');
+    setCategory(vehicle.vehicle_category ?? 'car');
+    setModel(vehicle.make_model ?? '');
+    setCustomerId(vehicle.customer_id);
+    setNotes(vehicle.notes ?? '');
+    setModalVisible(true);
+  }
+
   const save = useMutation({
     mutationFn: async () => {
-      if (!workspaceId) throw new Error('No active workspace.');
+      if (!workspaceId) throw new Error('Workspace not ready. Please try again.');
       const payload = {
         registration_number: registration.trim() || null,
         vehicle_category: category.trim().toLowerCase() || 'other',
@@ -110,120 +131,283 @@ export default function VehiclesScreen() {
         customer_id: customerId,
         notes: notes.trim() || null,
       };
-      if (editing) {
-        const { error } = await supabase.from('vehicles').update(payload)
-          .eq('workspace_id', workspaceId).eq('id', editing.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from('vehicles').insert({ ...payload, workspace_id: workspaceId });
-        if (error) throw error;
-      }
+      const result = editing
+        ? await supabase.from('vehicles').update(payload).eq('workspace_id', workspaceId).eq('id', editing.id)
+        : await supabase.from('vehicles').insert({ ...payload, workspace_id: workspaceId });
+      if (result.error) throw result.error;
     },
     onSuccess: async () => {
-      reset();
+      setModalVisible(false);
+      resetForm();
       await Promise.all([
-        client.invalidateQueries({ queryKey: ['vehicles', workspaceId] }),
-        client.invalidateQueries({ queryKey: ['vehicle-history', workspaceId] }),
-        client.invalidateQueries({ queryKey: ['financial-data', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['vehicle-history', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['financial-data', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['wash-detail', workspaceId] }),
       ]);
     },
-    onError: error => Alert.alert('Could not save vehicle', error instanceof Error ? error.message : 'Please try again.'),
+    onError: error => setDialog({ title: 'Could not save vehicle', message: error instanceof Error ? error.message : 'Please try again.' }),
   });
-  const archive = (vehicle: Vehicle) => Alert.alert('Archive vehicle?', 'The vehicle will be hidden from the active list. Existing wash history will remain.', [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Archive', style: 'destructive', onPress: async () => {
-      const { error } = await supabase.from('vehicles').update({ archived_at: new Date().toISOString() })
-        .eq('workspace_id', workspaceId!).eq('id', vehicle.id);
-      if (error) Alert.alert('Could not archive vehicle', error.message);
-      else { await client.invalidateQueries({ queryKey: ['vehicles', workspaceId] }); if (editing?.id === vehicle.id) reset(); }
-    }},
-  ]);
-  const customerName = (id: string | null) => { const customer = customersQuery.data?.find(c => c.id === id); return customer ? 'C-' + String(customer.customer_number).padStart(4, '0') + ' · ' + customer.name : 'No customer linked'; };
 
-  return <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled"
-      refreshControl={<RefreshControl refreshing={vehiclesQuery.isRefetching || customersQuery.isRefetching}
-        onRefresh={() => void Promise.all([vehiclesQuery.refetch(), customersQuery.refetch()])}
-        tintColor={colors.primary} colors={[colors.primary]} progressBackgroundColor={colors.surface} />}>
-      <View style={styles.header}>
-        <View style={{ flex: 1 }}><Text style={[styles.title, { color: colors.text }]}>Vehicles</Text><Text style={[styles.sub, { color: colors.mutedText }]}>Saved vehicles and visit history</Text></View>
-        {canManage ? <Pressable onPress={reset} style={[styles.add, { backgroundColor: colors.primary }]}><Text style={{ color: colors.onPrimary, fontWeight: '800' }}>＋ Add</Text></Pressable> : null}
-      </View>
+  function confirmArchive(vehicle: Vehicle) {
+    setDialog({
+      title: 'Archive vehicle?',
+      message: `${vehicle.registration_number || 'This vehicle'} will be hidden from the active vehicle list. Existing wash records will remain unchanged.`,
+      confirmLabel: 'Archive vehicle',
+      destructive: true,
+      onConfirm: async () => {
+        if (!workspaceId) return;
+        const { error } = await supabase.from('vehicles').update({ archived_at: new Date().toISOString() })
+          .eq('workspace_id', workspaceId).eq('id', vehicle.id);
+        if (error) {
+          setDialog({ title: 'Could not archive vehicle', message: error.message });
+          return;
+        }
+        setDialog(null);
+        if (expandedHistoryId === vehicle.id) setExpandedHistoryId(null);
+        await queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] });
+      },
+    });
+  }
+  function confirmRestore(vehicle: Vehicle) {
+    setDialog({
+      title: 'Restore vehicle?',
+      message: `${vehicle.registration_number || 'This vehicle'} will return to the active vehicle list.`,
+      confirmLabel: 'Restore vehicle',
+      onConfirm: async () => {
+        if (!workspaceId) return;
+        const { error } = await supabase.from('vehicles').update({ archived_at: null })
+          .eq('workspace_id', workspaceId).eq('id', vehicle.id);
+        if (error) {
+          setDialog({ title: 'Could not restore vehicle', message: error.message });
+          return;
+        }
+        setDialog(null);
+        await queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] });
+      },
+    });
+  }
+  async function runDialogAction() {
+    if (!dialog?.onConfirm) { setDialog(null); return; }
+    setDialogBusy(true);
+    try { await dialog.onConfirm(); }
+    catch (error) { setDialog({ title: 'Something went wrong', message: error instanceof Error ? error.message : 'Please try again.' }); }
+    finally { setDialogBusy(false); }
+  }
 
-      <TextInput value={search} onChangeText={setSearch} placeholder="Search vehicle no., registration, model or customer"
-        placeholderTextColor={colors.mutedText} style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]} />
+  const customerLabel = (id: string | null) => {
+    const customer = customersQuery.data?.find(c => c.id === id);
+    return customer ? 'C-' + String(customer.customer_number).padStart(4, '0') + ' · ' + customer.name : 'No customer linked';
+  };
 
-      {canManage ? <View style={[styles.form, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <Text style={[styles.section, { color: colors.text }]}>{editing ? 'Edit vehicle' : 'Add vehicle'}</Text>
-        <Text style={[styles.label, { color: colors.text }]}>Registration number (optional)</Text>
-        <TextInput value={registration} onChangeText={setRegistration} autoCapitalize="characters" placeholder="HR06AB1234"
-          placeholderTextColor={colors.mutedText} style={[styles.input, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]} />
-        <Text style={[styles.label, { color: colors.text }]}>Vehicle category</Text>
-        <View style={styles.choices}>{(categoriesQuery.data ?? ['car', 'bike', 'other']).map(v => <Pressable key={v} onPress={() => setCategory(v)}
-          style={[styles.choice, { backgroundColor: category === v ? colors.primary : colors.background, borderColor: colors.border }]}>
-          <Text style={{ color: category === v ? colors.onPrimary : colors.text, fontWeight: '700' }}>{v[0].toUpperCase()+v.slice(1)}</Text></Pressable>)}</View>
-        <Text style={[styles.label, { color: colors.text }]}>Make / model</Text>
-        <TextInput value={model} onChangeText={setModel} placeholder="e.g. Swift, Activa" placeholderTextColor={colors.mutedText}
-          style={[styles.input, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]} />
-        <Text style={[styles.label, { color: colors.text }]}>Customer</Text>
-        <View style={styles.choices}>
-          <Pressable onPress={() => setCustomerId(null)} style={[styles.choice, { backgroundColor: !customerId ? colors.primary : colors.background, borderColor: colors.border }]}>
-            <Text style={{ color: !customerId ? colors.onPrimary : colors.text }}>None</Text></Pressable>
-          {(customersQuery.data ?? []).map(c => <Pressable key={c.id} onPress={() => setCustomerId(c.id)}
-            style={[styles.choice, { backgroundColor: customerId === c.id ? colors.primary : colors.background, borderColor: colors.border }]}>
-            <Text style={{ color: customerId === c.id ? colors.onPrimary : colors.text }}>{'C-' + String(c.customer_number).padStart(4, '0') + ' · ' + c.name}</Text></Pressable>)}
+  return (
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
+      <ScrollView
+        refreshControl={<RefreshControl refreshing={(vehiclesQuery.isRefetching || customersQuery.isRefetching) && !vehiclesQuery.isPending} onRefresh={() => void Promise.all([vehiclesQuery.refetch(), customersQuery.refetch()])} tintColor={colors.primary} colors={[colors.primary]} progressBackgroundColor={colors.surface} />}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.container, { backgroundColor: colors.background, paddingBottom: Math.max(insets.bottom, 24) + 18 }]}
+      >
+        <View style={styles.header}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={[styles.title, { color: colors.text }]}>Vehicles</Text>
+            <Text style={[styles.subtitle, { color: colors.mutedText }]}>Keep vehicle details ready for the next visit.</Text>
+          </View>
+          {canManage ? <Pressable accessibilityRole="button" onPress={openNew} style={[styles.addButton, { backgroundColor: colors.primary }]}><Text style={[styles.addButtonText, { color: colors.onPrimary }]}>＋ Add</Text></Pressable> : null}
         </View>
-        <Text style={[styles.label, { color: colors.text }]}>Notes</Text>
-        <TextInput value={notes} onChangeText={setNotes} placeholder="Optional details" placeholderTextColor={colors.mutedText}
-          style={[styles.input, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]} />
-        <View style={styles.choices}>
-          <Pressable disabled={save.isPending} onPress={() => save.mutate()} style={[styles.choice, { backgroundColor: colors.primary, borderColor: colors.primary }]}>
-            {save.isPending ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>{editing ? 'Save changes' : 'Save vehicle'}</Text>}
+
+        <View style={[styles.searchBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={{ color: colors.mutedText, fontSize: 17 }}>⌕</Text>
+          <TextInput value={search} onChangeText={setSearch} placeholder="Search vehicle no., registration, model or customer" placeholderTextColor={colors.mutedText} returnKeyType="search" style={[styles.searchInput, { color: colors.text }]} />
+          {search ? <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearch('')}><Text style={{ color: colors.mutedText, fontSize: 20 }}>×</Text></Pressable> : null}
+        </View>
+
+        <View style={[styles.listToggle, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: !showArchived }} onPress={() => setShowArchived(false)} style={[styles.listToggleButton, !showArchived && { backgroundColor: colors.primary }]}>
+            <Text style={{ color: !showArchived ? colors.onPrimary : colors.mutedText, fontSize: 12, fontWeight: '800' }}>Active</Text>
           </Pressable>
-          {editing ? <Pressable onPress={reset} style={[styles.choice, { backgroundColor: colors.background, borderColor: colors.border }]}><Text style={{ color: colors.text }}>Cancel</Text></Pressable> : null}
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: showArchived }} onPress={() => setShowArchived(true)} style={[styles.listToggleButton, showArchived && { backgroundColor: colors.primary }]}>
+            <Text style={{ color: showArchived ? colors.onPrimary : colors.mutedText, fontSize: 12, fontWeight: '800' }}>Archived</Text>
+          </Pressable>
         </View>
-      </View> : null}
 
-      <Text style={[styles.section, { color: colors.text }]}>{visible.length} {visible.length === 1 ? 'vehicle' : 'vehicles'}</Text>
-      {vehiclesQuery.isPending ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /></View> : null}
-      {vehiclesQuery.error ? <Text style={{ color: colors.danger }}>Couldn't load vehicles. Pull to refresh.</Text> : null}
-      {visible.map(v => <View key={v.id} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <Pressable onPress={() => startEdit(v)} style={{ flex: 1, gap: 4 }}>
-          <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>{'V-' + String(v.vehicle_number).padStart(4, '0')}</Text>
-          <Text style={[styles.name, { color: colors.text }]}>{v.registration_number || 'Unregistered vehicle'}</Text>
-          <Text style={[styles.sub, { color: colors.mutedText }]}>{(v.vehicle_category ?? 'Vehicle').toUpperCase()} · {v.make_model || 'Model not added'}</Text>
-          <Text style={[styles.sub, { color: colors.mutedText }]}>{customerName(v.customer_id)}</Text>
-        </Pressable>
-        {canManage ? <View style={{ gap: 12, alignItems: 'flex-end' }}>
-          <Pressable onPress={() => startEdit(v)}><Text style={{ color: colors.primary, fontWeight: '800' }}>Edit</Text></Pressable>
-          <Pressable onPress={() => archive(v)}><Text style={{ color: colors.danger, fontWeight: '800' }}>Archive</Text></Pressable>
-        </View> : null}
-        {editing?.id === v.id ? <View style={{ width: '100%', gap: 6 }}>
-          <Text style={[styles.label, { color: colors.text }]}>Recent visits</Text>
-          {historyQuery.isPending ? <ActivityIndicator color={colors.primary} /> : null}
-          {(historyQuery.data ?? []).map(w => <Pressable key={w.id} onPress={() => router.push({ pathname: '/wash/[id]', params: { id: w.id } })}
-            style={{ paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={{ color: colors.text, fontSize: 12 }}>W-{String(w.wash_number).padStart(4, '0')} · {w.service_name} · {w.status.replace('_', ' ')}</Text>
-            <Text style={{ color: colors.primary, fontSize: 12 }}>₹{Number(w.price).toFixed(0)} ›</Text>
-          </Pressable>)}
-          {!historyQuery.isPending && !historyQuery.data?.length ? <Text style={[styles.sub, { color: colors.mutedText }]}>No visits recorded yet.</Text> : null}
-        </View> : null}
-      </View>)}
-      {!vehiclesQuery.isPending && !visible.length ? <Text style={[styles.sub, { color: colors.mutedText }]}>No matching vehicles. Add one above or record a wash with registration details.</Text> : null}
-    </ScrollView>
-  </SafeAreaView>;
+        {vehiclesQuery.data ? <Text style={[styles.count, { color: colors.mutedText }]}>{vehiclesQuery.data.length} {vehiclesQuery.data.length === 1 ? 'vehicle' : 'vehicles'} {showArchived ? 'archived' : 'active'}</Text> : null}
+        {vehiclesQuery.isPending ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /></View> : null}
+        {vehiclesQuery.error ? (
+          <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>Couldn't load vehicles</Text>
+            <Text style={[styles.subtitle, { color: colors.mutedText }]}>Check your connection and try again.</Text>
+            <Pressable onPress={() => void vehiclesQuery.refetch()}><Text style={{ color: colors.primary, fontWeight: '800' }}>Try again</Text></Pressable>
+          </View>
+        ) : null}
+
+        {!vehiclesQuery.isPending && !vehiclesQuery.error && !visible.length ? (
+          <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={[styles.emptyIcon, { backgroundColor: colors.background }]}><SymbolView name={{ ios: 'car.side.fill', android: 'directions_car', web: 'directions_car' }} size={25} tintColor={colors.primary} /></View>
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>{search.trim() ? 'No matching vehicles' : showArchived ? 'No archived vehicles' : 'No vehicles yet'}</Text>
+            <Text style={[styles.subtitle, { color: colors.mutedText }]}>{search.trim() ? 'Try another vehicle number, registration or customer.' : showArchived ? 'Vehicles you archive will appear here. You can restore them whenever needed.' : 'Save a vehicle to quickly find its details and visit history later.'}</Text>
+            {canManage && !search.trim() && !showArchived ? <Pressable onPress={openNew} style={[styles.emptyAction, { backgroundColor: colors.primary }]}><Text style={[styles.addButtonText, { color: colors.onPrimary }]}>＋ Add first vehicle</Text></Pressable> : null}
+          </View>
+        ) : null}
+
+        {visible.map(vehicle => (
+          <View key={vehicle.id} style={[styles.vehicleCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={[styles.avatar, { backgroundColor: colors.primary + '18' }]}>
+              <SymbolView name={{ ios: 'car.side.fill', android: 'directions_car', web: 'directions_car' }} size={21} tintColor={colors.primary} />
+            </View>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>{'V-' + String(vehicle.vehicle_number).padStart(4, '0')}</Text>
+              <Text style={[styles.vehicleName, { color: colors.text }]}>{vehicle.registration_number || 'Unregistered vehicle'}</Text>
+              <Text style={[styles.subtitle, { color: colors.mutedText }]}>{(vehicle.vehicle_category ?? 'Vehicle').toUpperCase()} · {vehicle.make_model || 'Model not added'}</Text>
+              <Text style={[styles.subtitle, { color: colors.mutedText }]}>{customerLabel(vehicle.customer_id)}</Text>
+              {vehicle.notes ? <Text numberOfLines={2} style={[styles.note, { color: colors.mutedText }]}>{vehicle.notes}</Text> : null}
+            </View>
+            {canManage ? (
+              <View style={styles.actions}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`View visits for ${vehicle.registration_number || 'vehicle'}`} hitSlop={7} onPress={() => setExpandedHistoryId(current => current === vehicle.id ? null : vehicle.id)}>
+                  <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>History</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${vehicle.registration_number || 'vehicle'}`} hitSlop={7} onPress={() => openEdit(vehicle)}>
+                  <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>Edit</Text>
+                </Pressable>
+                {showArchived ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Restore ${vehicle.registration_number || 'vehicle'}`} hitSlop={7} onPress={() => confirmRestore(vehicle)}>
+                    <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>Restore</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Archive ${vehicle.registration_number || 'vehicle'}`} hitSlop={7} onPress={() => confirmArchive(vehicle)}>
+                    <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '800' }}>Archive</Text>
+                  </Pressable>
+                )}
+              </View>
+            ) : null}
+            {expandedHistoryId === vehicle.id ? (
+              <View style={styles.history}>
+                <Text style={[styles.label, { color: colors.text }]}>Recent visits</Text>
+                {historyQuery.isPending ? <ActivityIndicator color={colors.primary} /> : null}
+                {historyQuery.error ? <Text style={[styles.subtitle, { color: colors.mutedText }]}>Couldn't load visit history.</Text> : null}
+                {(historyQuery.data ?? []).map(wash => (
+                  <Pressable key={wash.id} onPress={() => router.push({ pathname: '/wash/[id]', params: { id: wash.id } })} style={[styles.historyRow, { borderTopColor: colors.border }]}>
+                    <Text style={{ color: colors.text, fontSize: 12, flex: 1 }}>W-{String(wash.wash_number).padStart(4, '0')} · {wash.service_name} · {wash.status.replace('_', ' ')}</Text>
+                    <Text style={{ color: colors.primary, fontSize: 12 }}>₹{Number(wash.price).toFixed(0)} ›</Text>
+                  </Pressable>
+                ))}
+                {!historyQuery.isPending && !historyQuery.error && !historyQuery.data?.length ? <Text style={[styles.subtitle, { color: colors.mutedText }]}>No visits recorded yet.</Text> : null}
+              </View>
+            ) : null}
+          </View>
+        ))}
+      </ScrollView>
+
+      <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={() => { if (!save.isPending) setModalVisible(false); }}>
+        <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <Pressable accessibilityLabel="Dismiss keyboard" accessible={false} onPress={Keyboard.dismiss} style={StyleSheet.absoluteFill} />
+          <View style={[styles.modal, { backgroundColor: colors.surface, borderColor: colors.border, paddingBottom: Math.max(insets.bottom, 18) }]}>
+            <View style={styles.modalHeader}>
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>{editing ? 'Edit vehicle' : 'Add vehicle'}</Text>
+                <Text style={[styles.subtitle, { color: colors.mutedText }]}>Registration is optional. Add the details you have.</Text>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close" disabled={save.isPending} onPress={() => setModalVisible(false)}><Text style={{ color: colors.mutedText, fontSize: 25 }}>×</Text></Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ gap: 14 }}>
+              <View style={styles.field}>
+                <Text style={[styles.label, { color: colors.text }]}>Registration number</Text>
+                <TextInput value={registration} onChangeText={setRegistration} autoCapitalize="characters" placeholder="HR06AB1234" placeholderTextColor={colors.mutedText} style={[styles.input, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]} />
+              </View>
+              <View style={styles.field}>
+                <Text style={[styles.label, { color: colors.text }]}>Vehicle category</Text>
+                <View style={styles.choices}>{(categoriesQuery.data ?? ['car', 'bike', 'other']).map(value => (
+                  <Pressable key={value} onPress={() => setCategory(value)} style={[styles.choice, { backgroundColor: category === value ? colors.primary : colors.background, borderColor: colors.border }]}>
+                    <Text style={{ color: category === value ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '700' }}>{value[0].toUpperCase() + value.slice(1)}</Text>
+                  </Pressable>
+                ))}</View>
+              </View>
+              <View style={styles.field}>
+                <Text style={[styles.label, { color: colors.text }]}>Make / model</Text>
+                <TextInput value={model} onChangeText={setModel} placeholder="e.g. Swift, Activa" placeholderTextColor={colors.mutedText} style={[styles.input, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]} />
+              </View>
+              <View style={styles.field}>
+                <Text style={[styles.label, { color: colors.text }]}>Customer</Text>
+                <View style={styles.choices}>
+                  <Pressable onPress={() => setCustomerId(null)} style={[styles.choice, { backgroundColor: !customerId ? colors.primary : colors.background, borderColor: colors.border }]}>
+                    <Text style={{ color: !customerId ? colors.onPrimary : colors.text, fontSize: 12 }}>None</Text>
+                  </Pressable>
+                  {(customersQuery.data ?? []).map(customer => (
+                    <Pressable key={customer.id} onPress={() => setCustomerId(customer.id)} style={[styles.choice, { backgroundColor: customerId === customer.id ? colors.primary : colors.background, borderColor: colors.border }]}>
+                      <Text style={{ color: customerId === customer.id ? colors.onPrimary : colors.text, fontSize: 12 }}>{'C-' + String(customer.customer_number).padStart(4, '0') + ' · ' + customer.name}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+              <View style={styles.field}>
+                <Text style={[styles.label, { color: colors.text }]}>Notes (optional)</Text>
+                <TextInput value={notes} onChangeText={setNotes} multiline maxLength={500} placeholder="Optional details" placeholderTextColor={colors.mutedText} style={[styles.input, styles.notesInput, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]} />
+              </View>
+            </ScrollView>
+            <Pressable accessibilityRole="button" disabled={save.isPending} onPress={() => save.mutate()} style={[styles.saveButton, { backgroundColor: colors.primary, opacity: save.isPending ? 0.6 : 1 }]}>
+              {save.isPending ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={[styles.addButtonText, { color: colors.onPrimary }]}>{editing ? 'Save changes' : 'Save vehicle'}</Text>}
+            </Pressable>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <Modal visible={Boolean(dialog)} transparent animationType="fade" onRequestClose={() => { if (!dialogBusy) setDialog(null); }}>
+        <View style={styles.dialogBackdrop}>
+          <View style={[styles.dialog, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>{dialog?.title}</Text>
+            <Text style={[styles.subtitle, { color: colors.mutedText }]}>{dialog?.message}</Text>
+            <View style={styles.dialogActions}>
+              <Pressable disabled={dialogBusy} onPress={() => setDialog(null)} style={[styles.dialogButton, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                <Text style={{ color: colors.text, fontWeight: '700' }}>{dialog?.confirmLabel ? 'Cancel' : 'Okay'}</Text>
+              </Pressable>
+              {dialog?.confirmLabel ? <Pressable disabled={dialogBusy} onPress={() => void runDialogAction()} style={[styles.dialogButton, { backgroundColor: dialog.destructive ? colors.danger : colors.primary, borderColor: dialog.destructive ? colors.danger : colors.primary }]}>
+                {dialogBusy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>{dialog.confirmLabel}</Text>}
+              </Pressable> : null}
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
 }
+
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, padding: 16, gap: 12, paddingBottom: 36 },
+  container: { flexGrow: 1, padding: 16, gap: 13 },
   loading: { width: '100%', alignItems: 'center', justifyContent: 'center', paddingVertical: 24 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { fontSize: 24, fontWeight: '800' }, sub: { fontSize: 11, lineHeight: 17 },
-  add: { paddingHorizontal: 13, paddingVertical: 10, borderRadius: 10 },
-  section: { fontSize: 15, fontWeight: '800' }, label: { fontSize: 12, fontWeight: '700' },
-  form: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 9 },
-  input: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 11, fontSize: 14 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 3 },
+  title: { fontSize: 24, fontWeight: '800' },
+  subtitle: { fontSize: 11, lineHeight: 17 },
+  addButton: { minHeight: 44, borderRadius: 11, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
+  addButtonText: { fontSize: 13, fontWeight: '800' },
+  searchBox: { minHeight: 48, borderWidth: 1, borderRadius: 12, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  searchInput: { flex: 1, minHeight: 46, fontSize: 14 },
+  listToggle: { flexDirection: 'row', borderWidth: 1, borderRadius: 11, padding: 3, gap: 3 },
+  listToggleButton: { flex: 1, minHeight: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  count: { fontSize: 12, fontWeight: '700', marginTop: 1 },
+  vehicleCard: { borderWidth: 1, borderRadius: 11, padding: 9, flexDirection: 'row', alignItems: 'center', gap: 11, flexWrap: 'wrap' },
+  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  vehicleName: { fontSize: 12, fontWeight: '700' },
+  note: { fontSize: 12, lineHeight: 17 },
+  actions: { alignItems: 'flex-end', gap: 12, paddingLeft: 4 },
+  emptyCard: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 14, padding: 18, gap: 9, alignItems: 'flex-start', marginTop: 5 },
+  emptyIcon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  emptyTitle: { fontSize: 16, fontWeight: '800' },
+  emptyAction: { minHeight: 44, borderRadius: 10, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
+  history: { width: '100%', gap: 6 },
+  historyRow: { paddingVertical: 6, borderTopWidth: 1, flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  modalBackdrop: { flex: 1, backgroundColor: 'transparent', justifyContent: 'flex-end' },
+  modal: { maxHeight: '88%', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, padding: 16, gap: 17 },
+  modalHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  modalTitle: { fontSize: 19, fontWeight: '800' },
+  field: { gap: 7 },
+  label: { fontSize: 13, fontWeight: '800' },
+  input: { minHeight: 48, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, fontSize: 15 },
+  notesInput: { minHeight: 90, paddingTop: 12, textAlignVertical: 'top' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   choice: { minHeight: 38, borderWidth: 1, borderRadius: 9, paddingHorizontal: 11, paddingVertical: 8, justifyContent: 'center' },
-  card: { borderWidth: 1, borderRadius: 11, padding: 13, flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  name: { fontSize: 14, fontWeight: '800' },
+  saveButton: { minHeight: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  dialogBackdrop: { flex: 1, backgroundColor: '#00000088', justifyContent: 'center', padding: 24 },
+  dialog: { borderWidth: 1, borderRadius: 18, padding: 18, gap: 13 },
+  dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 9, marginTop: 4 },
+  dialogButton: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
 });
