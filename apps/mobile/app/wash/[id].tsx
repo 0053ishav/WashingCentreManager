@@ -606,8 +606,14 @@ export default function WashDetailsScreen() {
   const shareReceipt = () => { if (details) void Share.share({ title: 'Wash receipt', message: receiptText() }); };
   const saveExportFile = async (filename: string, content: string, mimeType: string, isBase64 = false) => {
     if (Platform.OS === 'android') {
-      // Request notification permission on every export until Android grants it.
-      const notificationPermission = await DirectDownloads.requestNotificationPermission();
+      // Older installed native builds may not expose the permission method.
+      // Never let a missing native method break file downloads.
+      const requestPermission = DirectDownloads.requestNotificationPermission;
+      const supportsPermissionRequest = typeof requestPermission === 'function';
+      const notificationPermission = supportsPermissionRequest
+        ? await requestPermission()
+        : { granted: false, canAskAgain: true };
+
       await DirectDownloads.saveToDownloads(
         filename,
         mimeType,
@@ -616,7 +622,13 @@ export default function WashDetailsScreen() {
         notificationPermission.granted === true,
       );
 
-      if (notificationPermission.granted === true) {
+      if (!supportsPermissionRequest) {
+        setAppAlert({
+          title: 'Download complete',
+          message: filename + ' saved to Downloads. This installed app build does not include notification permission support; install the latest Android build to enable it.',
+          variant: 'success',
+        });
+      } else if (notificationPermission.granted === true) {
         setAppAlert({
           title: 'Download complete',
           message: filename + ' saved to Downloads.',
