@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { SymbolView } from 'expo-symbols';
 import * as Print from 'expo-print';
 import * as FileSystem from 'expo-file-system/legacy';
-import { requireNativeModule } from 'expo-modules-core';
+import DirectDownloads from 'wcm-direct-downloads';
 import {
   ActivityIndicator,
   Alert,
@@ -613,10 +613,7 @@ export default function WashDetailsScreen() {
   const shareReceipt = () => { if (details) void Share.share({ title: 'Wash receipt', message: receiptText() }); };
   const saveExportFile = async (filename: string, content: string, mimeType: string, isBase64 = false) => {
     if (Platform.OS === 'android') {
-      const downloads = requireNativeModule<{
-        saveToDownloads: (name: string, type: string, data: string, base64: boolean) => Promise<string>;
-      }>('DirectDownloads');
-      await downloads.saveToDownloads(filename, mimeType, content, isBase64);
+      await DirectDownloads.saveToDownloads(filename, mimeType, content, isBase64);
       Alert.alert('Download complete', filename + ' saved to Downloads.');
       return true;
     }
