@@ -270,20 +270,25 @@ export default function NewWashScreen() {
           />
         </View>
 
-        <View style={{ gap: 8 }}>
-          <Pressable onPress={() => { setVehicleDropdownOpen(v => !v); setAddVehicleExpanded(false); }} style={[styles.dropdownTrigger, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[styles.dropdownTitle, { color: colors.text }]}>{vehicleId ? 'Saved vehicle selected' : 'Choose saved vehicle (optional)'}</Text>
-              <Text style={[styles.subtitle, { color: colors.mutedText }]}>{vehicleId ? (vehiclesQuery.data ?? []).find(v => v.id === vehicleId)?.make_model || 'Vehicle linked' : 'Select an existing vehicle or add its details'}</Text>
-            </View>
-            <Text style={{ color: colors.primary, fontWeight: '800' }}>{vehicleDropdownOpen ? 'Close' : 'Select'}⌄</Text>
+        <View style={styles.vehiclePickerArea}>
+          <Pressable
+            onPress={() => { setVehicleDropdownOpen(v => !v); setAddVehicleExpanded(false); }}
+            accessibilityRole="button"
+            accessibilityLabel="Select an existing vehicle"
+            style={[styles.vehiclePickerButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>
+              {vehicleDropdownOpen ? 'Close' : vehicleId ? 'Change saved vehicle' : 'Select existing vehicle'}⌄
+            </Text>
           </Pressable>
+          {vehicleId ? (
+            <Text style={[styles.subtitle, { color: colors.mutedText }]}>
+              {(vehiclesQuery.data ?? []).find(v => v.id === vehicleId)?.make_model || 'Saved vehicle linked'}
+            </Text>
+          ) : null}
           {vehicleDropdownOpen ? <View style={[styles.dropdownPanel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <TextInput value={vehicleSearch} onChangeText={setVehicleSearch} placeholder="Search vehicle no., registration or model" placeholderTextColor={colors.mutedText}
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
-            <Pressable onPress={() => { setVehicleId(null); setVehicleDropdownOpen(false); setVehicleSearch(''); }} style={styles.dropdownOption}>
-              <Text style={{ color: colors.text, fontWeight: '700' }}>Continue without saved vehicle</Text>
-            </Pressable>
             {filteredVehicles.map(v => <Pressable key={v.id} onPress={() => {
               setVehicleId(v.id);
               if (v.vehicle_category) setCategory(v.vehicle_category);
@@ -295,12 +300,13 @@ export default function NewWashScreen() {
               <Text style={{ color: colors.primary, fontSize: 10, fontWeight: '900' }}>{'V-' + String(v.vehicle_number).padStart(4, '0')}</Text>
               <Text style={{ color: colors.text, fontWeight: '700' }}>{v.registration_number || 'No registration'} · {v.make_model || categoryLabel(v.vehicle_category ?? 'vehicle')}</Text>
             </Pressable>)}
+            {!filteredVehicles.length ? <Text style={[styles.subtitle, { color: colors.mutedText, padding: 8 }]}>No matching saved vehicles.</Text> : null}
             <Pressable onPress={() => { setVehicleId(null); setNewVehicleCategory(category); setAddVehicleExpanded(true); setVehicleDropdownOpen(false); }} style={[styles.addInlineAction, { borderTopColor: colors.border }]}>
-              <Text style={{ color: colors.primary, fontWeight: '800' }}>＋ Add new vehicle</Text>
+              <Text style={{ color: colors.primary, fontWeight: '800' }}>＋ Add details for this vehicle</Text>
             </Pressable>
           </View> : null}
           {addVehicleExpanded ? <View style={[styles.inlineForm, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.label, { color: colors.text }]}>New vehicle details</Text>
+            <Text style={[styles.label, { color: colors.text }]}>Vehicle details</Text>
             <TextInput value={newVehicleModel} onChangeText={setNewVehicleModel} placeholder="Make / model (optional)" placeholderTextColor={colors.mutedText}
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
             <Text style={[styles.subtitle, { color: colors.mutedText }]}>Vehicle category</Text>
@@ -314,7 +320,7 @@ export default function NewWashScreen() {
               {inlineSaving ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Save vehicle details</Text>}
             </Pressable>
           </View> : null}
-          {vehiclesQuery.error ? <Text style={{ color: colors.danger, fontSize: 11 }}>Couldn't load saved vehicles. You can enter a registration number instead.</Text> : null}
+          {vehiclesQuery.error ? <Text style={{ color: colors.danger, fontSize: 11 }}>Could not load saved vehicles. You can enter a registration number instead.</Text> : null}
         </View>
 
         <View style={{ gap: 8 }}>
@@ -542,6 +548,8 @@ const styles = StyleSheet.create({
   serviceHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
   statusChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pickerResults: { gap: 6 },
+  vehiclePickerArea: { alignItems: 'flex-end', gap: 5, marginTop: -7, marginBottom: 1 },
+  vehiclePickerButton: { minHeight: 30, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, alignItems: 'center', justifyContent: 'center' },
   dropdownTrigger: { minHeight: 58, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 10 },
   dropdownTitle: { fontSize: 13, fontWeight: '800' },
   dropdownPanel: { borderWidth: 1, borderRadius: 11, padding: 9, gap: 5 },
