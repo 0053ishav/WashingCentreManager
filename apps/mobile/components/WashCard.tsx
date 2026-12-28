@@ -79,7 +79,10 @@ export default function WashCard({ wash, paidAmount, colors, vehicleEmoji, onPre
               <Text numberOfLines={1} style={[styles.compactVehicle, { color: colors.text }]}>{vehicleTitle}</Text>
               <Text numberOfLines={1} style={[styles.compactMeta, { color: colors.mutedText }]}>{[makeModel, customer || 'Customer not linked'].filter(Boolean).join(' · ')}</Text>
               <View style={styles.compactBottom}>
-                <Text numberOfLines={1} style={[styles.compactService, { color: colors.mutedText }]}>{wash.service_name}</Text>
+                <View style={styles.compactServiceBlock}>
+                  <Text style={[styles.compactServiceLabel, { color: colors.mutedText }]}>SERVICE</Text>
+                  <Text numberOfLines={1} style={[styles.compactService, { color: colors.mutedText }]}>{wash.service_name}</Text>
+                </View>
                 <Text style={[styles.compactAmount, { color: colors.text }]}>₹{price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</Text>
                 <Text style={[styles.compactPayment, { color: payment.color }]}>{payment.label}</Text>
               </View>
@@ -179,7 +182,9 @@ const styles = StyleSheet.create({
   compactVehicle: { fontSize: 14, fontWeight: '900' },
   compactMeta: { fontSize: 10, fontWeight: '600' },
   compactBottom: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 2 },
-  compactService: { flex: 1, fontSize: 9, fontWeight: '600' },
+  compactServiceBlock: { flex: 1, gap: 1 },
+  compactServiceLabel: { fontSize: 7, fontWeight: '900', letterSpacing: 0.7 },
+  compactService: { fontSize: 9, fontWeight: '600' },
   compactAmount: { fontSize: 12, fontWeight: '900' },
   compactPayment: { fontSize: 9, fontWeight: '900' },
   compactStatus: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 5, alignSelf: 'flex-start' },
