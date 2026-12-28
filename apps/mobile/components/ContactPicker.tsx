@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import * as Contacts from 'expo-contacts';
+import { Contact, requestPermissionsAsync } from 'expo-contacts';
 import { useAppTheme } from '@/theme';
 
 export type PickedPhoneContact = {
@@ -36,25 +36,29 @@ export function ContactPicker({ visible, onClose, onSelect }: ContactPickerProps
 
     void (async () => {
       try {
-        const permission = await Contacts.requestPermissionsAsync();
+        const permission = await requestPermissionsAsync();
         if (!permission.granted) {
           if (active) setError('Contacts permission was not granted. You can still enter customer details manually.');
           return;
         }
 
-        const result = await Contacts.getContactsAsync({
-          fields: [Contacts.Fields.Name, Contacts.Fields.PhoneNumbers],
-          sort: Contacts.SortTypes.FirstName,
-          pageSize: 1000,
-        });
+        const result = await Contact.getAll({ limit: 1000 });
+        const contactOptions = await Promise.all(result.map(async (contact, index) => {
+          const [name, phones] = await Promise.all([
+            contact.getFullName(),
+            contact.getPhones(),
+          ]);
+
+          return {
+            id: contact.id || String(index),
+            name: name?.trim() || 'Unnamed contact',
+            phoneNumbers: phones
+              .map((item) => item.number?.trim() ?? '')
+              .filter(Boolean),
+          };
+        }));
         if (!active) return;
-        setContacts(result.data.map((contact, index) => ({
-          id: contact.id ?? String(index),
-          name: contact.name?.trim() || 'Unnamed contact',
-          phoneNumbers: (contact.phoneNumbers ?? [])
-            .map((item) => item.number?.trim() ?? '')
-            .filter(Boolean),
-        })).sort((a, b) => a.name.localeCompare(b.name)));
+        setContacts(contactOptions.sort((a, b) => a.name.localeCompare(b.name)));
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : 'Could not load phone contacts.');
       } finally {
