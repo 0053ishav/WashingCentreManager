@@ -161,6 +161,15 @@ export default function WashDetailsScreen() {
   const [editPaymentMethod, setEditPaymentMethod] = useState<PaymentMethod>('cash');
   const [editVehicleDetailsExpanded, setEditVehicleDetailsExpanded] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [editingVehicle, setEditingVehicle] = useState(false);
+  const [vehicleRegistration, setVehicleRegistration] = useState('');
+  const [vehicleModel, setVehicleModel] = useState('');
+  const [vehicleCategory, setVehicleCategory] = useState('car');
+  const [vehicleError, setVehicleError] = useState<string | null>(null);
+  const [editingCustomer, setEditingCustomer] = useState(false);
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [customerError, setCustomerError] = useState<string | null>(null);
 
 
   const editServicesQuery = useQuery({
@@ -214,12 +223,12 @@ export default function WashDetailsScreen() {
       if (washData.vehicle_id) {
         const { data, error } = await supabase
           .from('vehicles')
-          .select('id, vehicle_number, registration_number, vehicle_type, make_model, customer_id')
+          .select('id, vehicle_number, registration_number, vehicle_category, make_model, customer_id')
           .eq('id', washData.vehicle_id)
           .eq('workspace_id', workspaceId!)
           .maybeSingle();
         if (error) throw error;
-        vehicle = data as Vehicle | null;
+        vehicle = data as unknown as Vehicle | null;
       }
 
       const customerId = washData.customer_id ?? vehicle?.customer_id ?? null;
@@ -384,6 +393,73 @@ export default function WashDetailsScreen() {
     onError: error => setEditError(error instanceof Error ? error.message : 'Could not update wash.'),
   });
 
+
+  const openEditVehicle = () => {
+    if (!details?.vehicle) return;
+    setVehicleRegistration(details.vehicle.registration_number ?? '');
+    setVehicleModel(details.vehicle.make_model ?? '');
+    setVehicleCategory(details.wash.vehicle_category ?? 'car');
+    setVehicleError(null);
+    setEditingVehicle(true);
+  };
+
+  const saveVehicleMutation = useMutation({
+    mutationFn: async () => {
+      if (!workspaceId || !details?.vehicle) throw new Error('Saved vehicle is unavailable.');
+      const { error } = await supabase.from('vehicles').update({
+        registration_number: vehicleRegistration.trim().toUpperCase() || null,
+        make_model: vehicleModel.trim() || null,
+        vehicle_category: vehicleCategory.trim().toLowerCase() || 'other',
+      }).eq('id', details.vehicle.id).eq('workspace_id', workspaceId);
+      if (error) throw error;
+      const { error: washError } = await supabase.from('wash_records').update({
+        vehicle_category: vehicleCategory.trim().toLowerCase() || 'other',
+      }).eq('id', id).eq('workspace_id', workspaceId);
+      if (washError) throw washError;
+    },
+    onSuccess: async () => {
+      setEditingVehicle(false);
+      setVehicleError(null);
+      await Promise.all([
+        invalidateWashData(),
+        queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['vehicle-history', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['customers', workspaceId] }),
+      ]);
+    },
+    onError: error => setVehicleError(error instanceof Error ? error.message : 'Could not update vehicle.'),
+  });
+
+  const openEditCustomer = () => {
+    if (!details?.customer) return;
+    setCustomerName(details.customer.name);
+    setCustomerPhone(details.customer.phone ?? '');
+    setCustomerError(null);
+    setEditingCustomer(true);
+  };
+
+  const saveCustomerMutation = useMutation({
+    mutationFn: async () => {
+      if (!workspaceId || !details?.customer) throw new Error('Saved customer is unavailable.');
+      if (!customerName.trim()) throw new Error('Enter the customer name.');
+      const { error } = await supabase.from('customers').update({
+        name: customerName.trim(),
+        phone: customerPhone.trim() || null,
+      }).eq('id', details.customer.id).eq('workspace_id', workspaceId);
+      if (error) throw error;
+    },
+    onSuccess: async () => {
+      setEditingCustomer(false);
+      setCustomerError(null);
+      await Promise.all([
+        invalidateWashData(),
+        queryClient.invalidateQueries({ queryKey: ['customers', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['customer-history', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] }),
+      ]);
+    },
+    onError: error => setCustomerError(error instanceof Error ? error.message : 'Could not update customer.'),
+  });
 
   const receiptText = () => {
     if (!details) return '';
@@ -696,10 +772,18 @@ export default function WashDetailsScreen() {
 
             <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <Text style={[styles.sectionTitle, { color: colors.text }]}>Vehicle & customer</Text>
+              {canManage && details.vehicle ? <View style={styles.sectionHeader}>
+                <Text style={[styles.muted, { color: colors.mutedText }]}>Saved vehicle details</Text>
+                <Pressable onPress={openEditVehicle}><Text style={{ color: colors.primary, fontWeight: '800', fontSize: 12 }}>Edit vehicle</Text></Pressable>
+              </View> : null}
               <InfoLine label="Vehicle category" value={label(details.wash.vehicle_category)} colors={colors} />
               <InfoLine label="Vehicle number" value={details.vehicle ? "V-" + String(details.vehicle.vehicle_number).padStart(4, "0") : "Not linked"} colors={colors} />
               <InfoLine label="Registration" value={details.vehicle?.registration_number || 'Not registered'} colors={colors} />
               <InfoLine label="Vehicle" value={details.vehicle?.make_model || details.vehicle?.vehicle_type || 'Not added'} colors={colors} />
+              {canManage && details.customer ? <View style={styles.sectionHeader}>
+                <Text style={[styles.muted, { color: colors.mutedText }]}>Saved customer details</Text>
+                <Pressable onPress={openEditCustomer}><Text style={{ color: colors.primary, fontWeight: '800', fontSize: 12 }}>Edit customer</Text></Pressable>
+              </View> : null}
               <View style={styles.infoLine}>
                 <Text style={[styles.muted, { color: colors.mutedText }]}>Customer</Text>
                 {details.customer?.id ? (
@@ -891,6 +975,53 @@ export default function WashDetailsScreen() {
           </>
         ) : null}
       </ScrollView>
+
+      <Modal visible={editingVehicle} transparent animationType="fade" onRequestClose={() => setEditingVehicle(false)}>
+        <View style={styles.exportOverlay}>
+          <View style={[styles.exportModal, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.exportTitle, { color: colors.text }]}>Edit vehicle</Text>
+            <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>{details?.vehicle ? 'V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : 'Vehicle details'}</Text>
+            <Text style={[styles.fieldLabel, { color: colors.text }]}>Registration number</Text>
+            <TextInput value={vehicleRegistration} onChangeText={setVehicleRegistration} autoCapitalize="characters" placeholder="e.g. HR05AB1234" placeholderTextColor={colors.mutedText}
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+            <Text style={[styles.fieldLabel, { color: colors.text }]}>Make / model</Text>
+            <TextInput value={vehicleModel} onChangeText={setVehicleModel} placeholder="e.g. Swift, Activa" placeholderTextColor={colors.mutedText}
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+            <Text style={[styles.fieldLabel, { color: colors.text }]}>Vehicle category</Text>
+            <View style={styles.editChoiceRow}>
+              {[...new Set(['car', 'bike', 'other', details?.wash.vehicle_category ?? 'car'])].map(category => <Pressable key={category} onPress={() => setVehicleCategory(category)}
+                style={[styles.editChoice, { backgroundColor: vehicleCategory === category ? colors.primary : colors.background, borderColor: colors.border }]}>
+                <Text style={{ color: vehicleCategory === category ? colors.onPrimary : colors.text, fontWeight: '700' }}>{label(category)}</Text>
+              </Pressable>)}
+            </View>
+            {vehicleError ? <Text style={{ color: colors.danger, fontSize: 12 }}>{vehicleError}</Text> : null}
+            <Pressable disabled={saveVehicleMutation.isPending} onPress={() => saveVehicleMutation.mutate()} style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: saveVehicleMutation.isPending ? 0.6 : 1 }]}>
+              {saveVehicleMutation.isPending ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Save vehicle</Text>}
+            </Pressable>
+            <Pressable onPress={() => setEditingVehicle(false)} style={[styles.exportCancel, { borderColor: colors.border }]}><Text style={{ color: colors.text, fontWeight: '800' }}>Cancel</Text></Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={editingCustomer} transparent animationType="fade" onRequestClose={() => setEditingCustomer(false)}>
+        <View style={styles.exportOverlay}>
+          <View style={[styles.exportModal, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.exportTitle, { color: colors.text }]}>Edit customer</Text>
+            <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>{details?.customer ? 'C-' + String(details.customer.customer_number).padStart(4, '0') : 'Customer details'}</Text>
+            <Text style={[styles.fieldLabel, { color: colors.text }]}>Customer name</Text>
+            <TextInput value={customerName} onChangeText={setCustomerName} placeholder="Customer name" placeholderTextColor={colors.mutedText}
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+            <Text style={[styles.fieldLabel, { color: colors.text }]}>Phone number</Text>
+            <TextInput value={customerPhone} onChangeText={setCustomerPhone} keyboardType="phone-pad" placeholder="Phone number" placeholderTextColor={colors.mutedText}
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+            {customerError ? <Text style={{ color: colors.danger, fontSize: 12 }}>{customerError}</Text> : null}
+            <Pressable disabled={saveCustomerMutation.isPending} onPress={() => saveCustomerMutation.mutate()} style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: saveCustomerMutation.isPending ? 0.6 : 1 }]}>
+              {saveCustomerMutation.isPending ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Save customer</Text>}
+            </Pressable>
+            <Pressable onPress={() => setEditingCustomer(false)} style={[styles.exportCancel, { borderColor: colors.border }]}><Text style={{ color: colors.text, fontWeight: '800' }}>Cancel</Text></Pressable>
+          </View>
+        </View>
+      </Modal>
 
       <Modal
         visible={exportModalVisible}
