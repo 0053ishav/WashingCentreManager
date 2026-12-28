@@ -49,6 +49,14 @@ export default function NewWashScreen() {
   const [vehicleSearch, setVehicleSearch] = useState('');
   const [customAmount, setCustomAmount] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [vehicleDropdownOpen, setVehicleDropdownOpen] = useState(false);
+  const [customerDropdownOpen, setCustomerDropdownOpen] = useState(false);
+  const [addVehicleExpanded, setAddVehicleExpanded] = useState(false);
+  const [addCustomerExpanded, setAddCustomerExpanded] = useState(false);
+  const [newVehicleModel, setNewVehicleModel] = useState('');
+  const [newCustomerName, setNewCustomerName] = useState('');
+  const [newCustomerPhone, setNewCustomerPhone] = useState('');
+  const [inlineSaving, setInlineSaving] = useState(false);
 
   const servicesQuery = useQuery({
     queryKey: ['wash-services', workspaceId],
@@ -184,6 +192,44 @@ export default function NewWashScreen() {
     onError: (error) => setErrorMessage(error instanceof Error ? error.message : 'Could not save this wash.'),
   });
 
+  const addCustomer = async () => {
+    const name = newCustomerName.trim();
+    if (!name || !workspaceId) { setErrorMessage('Enter a customer name first.'); return; }
+    setInlineSaving(true);
+    try {
+      const { data, error } = await supabase.from('customers').insert({ workspace_id: workspaceId, name, phone: newCustomerPhone.trim() || null }).select('id').single();
+      if (error) throw error;
+      setCustomerId(data.id);
+      setNewCustomerName('');
+      setNewCustomerPhone('');
+      setAddCustomerExpanded(false);
+      await queryClient.invalidateQueries({ queryKey: ['customers', workspaceId] });
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not add customer.');
+    } finally { setInlineSaving(false); }
+  };
+
+  const addVehicle = async () => {
+    if (!workspaceId) return;
+    setInlineSaving(true);
+    try {
+      const { data, error } = await supabase.from('vehicles').insert({
+        workspace_id: workspaceId,
+        registration_number: registrationNumber.trim() || null,
+        vehicle_category: category,
+        make_model: newVehicleModel.trim() || null,
+        customer_id: customerId,
+      }).select('id').single();
+      if (error) throw error;
+      setVehicleId(data.id);
+      setNewVehicleModel('');
+      setAddVehicleExpanded(false);
+      await queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] });
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not add vehicle.');
+    } finally { setInlineSaving(false); }
+  };
+
   const chooseCategory = (next: string) => {
     setCategory(next);
     setVehicleId(null);
@@ -222,54 +268,82 @@ export default function NewWashScreen() {
           />
         </View>
 
-        <View style={{ gap: 6 }}>
-        </View>
-
-        <Text style={[styles.label, { color: colors.text }]}>Customer (optional)</Text>
-        <Text style={[styles.subtitle, { color: colors.mutedText }]}>Choose a saved customer or keep this as a walk-in wash.</Text>
-        <TextInput value={customerSearch} onChangeText={setCustomerSearch} placeholder="Search customer no., name or phone" placeholderTextColor={colors.mutedText}
-          style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
-        <View style={styles.pickerResults}>
-          <Pressable onPress={() => { setCustomerId(null); setVehicleId(null); }} style={[styles.pickerOption, { backgroundColor: customerId === null ? colors.primary : colors.surface, borderColor: colors.border }]}>
-            <Text style={{ color: customerId === null ? colors.onPrimary : colors.text, fontWeight: '700' }}>Walk-in / no customer</Text>
+        <View style={{ gap: 8 }}>
+          <Pressable onPress={() => { setVehicleDropdownOpen(v => !v); setAddVehicleExpanded(false); }} style={[styles.dropdownTrigger, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[styles.dropdownTitle, { color: colors.text }]}>{vehicleId ? 'Saved vehicle selected' : 'Choose saved vehicle (optional)'}</Text>
+              <Text style={[styles.subtitle, { color: colors.mutedText }]}>{vehicleId ? (vehiclesQuery.data ?? []).find(v => v.id === vehicleId)?.make_model || 'Vehicle linked' : 'Select an existing vehicle or add its details'}</Text>
+            </View>
+            <Text style={{ color: colors.primary, fontWeight: '800' }}>{vehicleDropdownOpen ? 'Close' : 'Select'}⌄</Text>
           </Pressable>
-          {filteredCustomers.map((customer) => {
-            const selected = customer.id === customerId;
-            return <Pressable key={customer.id} onPress={() => { setCustomerId(customer.id); setCustomerSearch(''); }} style={[styles.pickerOption, { backgroundColor: selected ? colors.primary : colors.surface, borderColor: colors.border }]}>
-              <Text style={{ color: selected ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'C-' + String(customer.customer_number).padStart(4, '0')}</Text>
-              <Text style={{ color: selected ? colors.onPrimary : colors.text, fontWeight: '700' }}>{customer.name}</Text>
-              {customer.phone ? <Text style={{ color: selected ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{customer.phone}</Text> : null}
-            </Pressable>;
-          })}
-          <Pressable onPress={() => router.push('/(tabs)/customers')} style={[styles.pickerOption, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={{ color: colors.primary, fontWeight: '800' }}>＋ Add customer</Text>
-          </Pressable>
-        </View>
-        {customersQuery.error ? <Text style={{ color: colors.danger, fontSize: 11 }}>Couldn't load customers. You can still save this as a walk-in wash.</Text> : null}
-
-        <Text style={[styles.label, { color: colors.text }]}>Saved vehicle (optional)</Text>
-        <TextInput value={vehicleSearch} onChangeText={setVehicleSearch} placeholder="Search vehicle no., registration or model" placeholderTextColor={colors.mutedText}
-          style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
-        <View style={styles.pickerResults}>
-          <Pressable onPress={() => setVehicleId(null)} style={[styles.pickerOption, { backgroundColor: vehicleId === null ? colors.primary : colors.surface, borderColor: colors.border }]}>
-            <Text style={{ color: vehicleId === null ? colors.onPrimary : colors.text, fontWeight: '700' }}>New / walk-in vehicle</Text>
-          </Pressable>
-          {filteredVehicles.map(v => {
-            const selected = vehicleId === v.id;
-            return <Pressable key={v.id} onPress={() => {
+          {vehicleDropdownOpen ? <View style={[styles.dropdownPanel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <TextInput value={vehicleSearch} onChangeText={setVehicleSearch} placeholder="Search vehicle no., registration or model" placeholderTextColor={colors.mutedText}
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+            <Pressable onPress={() => { setVehicleId(null); setVehicleDropdownOpen(false); setVehicleSearch(''); }} style={styles.dropdownOption}>
+              <Text style={{ color: colors.text, fontWeight: '700' }}>Continue without saved vehicle</Text>
+            </Pressable>
+            {filteredVehicles.map(v => <Pressable key={v.id} onPress={() => {
               setVehicleId(v.id);
               if (v.vehicle_category) setCategory(v.vehicle_category);
               setRegistrationNumber(v.registration_number ?? '');
               if (v.customer_id) setCustomerId(v.customer_id);
               setVehicleSearch('');
-            }} style={[styles.pickerOption, { backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border }]}>
-              <Text style={{ color: selected ? colors.onPrimary : colors.primary, fontSize: 10, fontWeight: '900' }}>{'V-' + String(v.vehicle_number).padStart(4, '0')}</Text>
-              <Text style={{ color: selected ? colors.onPrimary : colors.text, fontWeight: '700' }}>{v.registration_number || v.make_model || 'Saved vehicle'}</Text>
-              {v.make_model && v.registration_number ? <Text style={{ color: selected ? colors.onPrimary : colors.mutedText, fontSize: 10 }}>{v.make_model}</Text> : null}
-            </Pressable>;
-          })}
+              setVehicleDropdownOpen(false);
+            }} style={[styles.dropdownOption, { borderTopWidth: 1, borderTopColor: colors.border }]}>
+              <Text style={{ color: colors.primary, fontSize: 10, fontWeight: '900' }}>{'V-' + String(v.vehicle_number).padStart(4, '0')}</Text>
+              <Text style={{ color: colors.text, fontWeight: '700' }}>{v.registration_number || 'No registration'} · {v.make_model || categoryLabel(v.vehicle_category ?? 'vehicle')}</Text>
+            </Pressable>)}
+            <Pressable onPress={() => { setVehicleId(null); setAddVehicleExpanded(true); setVehicleDropdownOpen(false); }} style={[styles.addInlineAction, { borderTopColor: colors.border }]}>
+              <Text style={{ color: colors.primary, fontWeight: '800' }}>＋ Add new vehicle</Text>
+            </Pressable>
+          </View> : null}
+          {addVehicleExpanded ? <View style={[styles.inlineForm, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.label, { color: colors.text }]}>New vehicle details</Text>
+            <TextInput value={newVehicleModel} onChangeText={setNewVehicleModel} placeholder="Make / model (optional)" placeholderTextColor={colors.mutedText}
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+            <Text style={[styles.subtitle, { color: colors.mutedText }]}>Registration number is taken from the plate above. Category is taken from the selection below.</Text>
+            <Pressable disabled={inlineSaving} onPress={() => void addVehicle()} style={[styles.inlineSave, { backgroundColor: colors.primary, opacity: inlineSaving ? 0.6 : 1 }]}>
+              {inlineSaving ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Save vehicle details</Text>}
+            </Pressable>
+          </View> : null}
+          {vehiclesQuery.error ? <Text style={{ color: colors.danger, fontSize: 11 }}>Couldn't load saved vehicles. You can enter a registration number instead.</Text> : null}
         </View>
-        {vehiclesQuery.error ? <Text style={{ color: colors.danger, fontSize: 11 }}>Couldn't load saved vehicles. You can enter a registration number instead.</Text> : null}
+
+        <View style={{ gap: 8 }}>
+          <Pressable onPress={() => { setCustomerDropdownOpen(v => !v); setAddCustomerExpanded(false); }} style={[styles.dropdownTrigger, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[styles.dropdownTitle, { color: colors.text }]}>{customerId ? (customersQuery.data ?? []).find(c => c.id === customerId)?.name ?? 'Selected customer' : 'Walk-in customer'}</Text>
+              <Text style={[styles.subtitle, { color: colors.mutedText }]}>{customerId ? 'Customer linked to this wash' : 'Link a saved customer (optional)'}</Text>
+            </View>
+            <Text style={{ color: colors.primary, fontWeight: '800' }}>{customerDropdownOpen ? 'Close' : 'Select'}⌄</Text>
+          </Pressable>
+          {customerDropdownOpen ? <View style={[styles.dropdownPanel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <TextInput value={customerSearch} onChangeText={setCustomerSearch} placeholder="Search customer no., name or phone" placeholderTextColor={colors.mutedText}
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+            <Pressable onPress={() => { setCustomerId(null); setCustomerDropdownOpen(false); setCustomerSearch(''); }} style={styles.dropdownOption}>
+              <Text style={{ color: colors.text, fontWeight: '700' }}>Walk-in / no customer</Text>
+            </Pressable>
+            {filteredCustomers.map(customer => <Pressable key={customer.id} onPress={() => { setCustomerId(customer.id); setCustomerSearch(''); setCustomerDropdownOpen(false); }} style={[styles.dropdownOption, { borderTopWidth: 1, borderTopColor: colors.border }]}>
+              <Text style={{ color: colors.primary, fontSize: 10, fontWeight: '900' }}>{'C-' + String(customer.customer_number).padStart(4, '0')}</Text>
+              <Text style={{ color: colors.text, fontWeight: '700' }}>{customer.name}</Text>
+              {customer.phone ? <Text style={{ color: colors.mutedText, fontSize: 10 }}>{customer.phone}</Text> : null}
+            </Pressable>)}
+            <Pressable onPress={() => { setAddCustomerExpanded(true); setCustomerDropdownOpen(false); }} style={[styles.addInlineAction, { borderTopColor: colors.border }]}>
+              <Text style={{ color: colors.primary, fontWeight: '800' }}>＋ Add new customer</Text>
+            </Pressable>
+          </View> : null}
+          {addCustomerExpanded ? <View style={[styles.inlineForm, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.label, { color: colors.text }]}>New customer</Text>
+            <TextInput value={newCustomerName} onChangeText={setNewCustomerName} placeholder="Customer name *" placeholderTextColor={colors.mutedText}
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+            <TextInput value={newCustomerPhone} onChangeText={setNewCustomerPhone} keyboardType="phone-pad" placeholder="Phone number (optional)" placeholderTextColor={colors.mutedText}
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+            <Pressable disabled={inlineSaving} onPress={() => void addCustomer()} style={[styles.inlineSave, { backgroundColor: colors.primary, opacity: inlineSaving ? 0.6 : 1 }]}>
+              {inlineSaving ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Save customer</Text>}
+            </Pressable>
+          </View> : null}
+          {customersQuery.error ? <Text style={{ color: colors.danger, fontSize: 11 }}>Couldn't load customers. You can still save this as a walk-in wash.</Text> : null}
+        </View>
 
         <Text style={[styles.label, { color: colors.text }]}>1. Vehicle category</Text>
         {servicesQuery.isPending ? <ActivityIndicator color={colors.primary} /> : null}
@@ -459,6 +533,13 @@ const styles = StyleSheet.create({
   serviceHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
   statusChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pickerResults: { gap: 6 },
+  dropdownTrigger: { minHeight: 58, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  dropdownTitle: { fontSize: 13, fontWeight: '800' },
+  dropdownPanel: { borderWidth: 1, borderRadius: 11, padding: 9, gap: 5 },
+  dropdownOption: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 6, gap: 2 },
+  addInlineAction: { minHeight: 42, borderTopWidth: 1, justifyContent: 'center', paddingHorizontal: 8, marginTop: 3 },
+  inlineForm: { borderWidth: 1, borderRadius: 11, padding: 11, gap: 9 },
+  inlineSave: { minHeight: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   pickerOption: { minHeight: 42, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center', gap: 2 },
   paymentSection: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 10 },
   statusOption: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
