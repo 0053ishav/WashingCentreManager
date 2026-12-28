@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
@@ -474,49 +474,7 @@ export default function NewWashScreen() {
             </Pressable>
           ) : null}
         </View>
-        {activeMembership?.role === 'owner' && showAddCategoryForm ? (
-          <View style={styles.addCategoryForm}>
-            <View style={styles.addCategoryRow}>
-              <TextInput
-                value={newCategoryName}
-                onChangeText={setNewCategoryName}
-                placeholder="New category name"
-                placeholderTextColor={colors.mutedText}
-                editable={!addingCategory}
-                returnKeyType="done"
-                onSubmitEditing={() => void addCategory()}
-                style={[styles.categoryInput, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]}
-              />
-              <Pressable
-                accessibilityRole="button"
-                disabled={addingCategory || !newCategoryName.trim()}
-                onPress={() => void addCategory()}
-                style={[styles.addCategoryButton, { backgroundColor: colors.primary, opacity: addingCategory || !newCategoryName.trim() ? 0.55 : 1 }]}
-              >
-                {addingCategory ? <ActivityIndicator color={colors.onPrimary} size="small" /> : <Text style={{ color: colors.onPrimary, fontSize: 12, fontWeight: '800' }}>Add</Text>}
-              </Pressable>
-            </View>
-            <Text style={[styles.subtitle, { color: colors.mutedText }]}>Choose an icon</Text>
-            <View style={styles.categoryIconChoices}>
-              {ICON_OPTIONS.filter(option => option.group === 'Vehicles').map(option => {
-                const selected = newCategoryIcon === option.key;
-                return (
-                  <Pressable
-                    key={option.key}
-                    accessibilityRole="radio"
-                    accessibilityLabel={option.label}
-                    accessibilityState={{ checked: selected }}
-                    disabled={addingCategory}
-                    onPress={() => setNewCategoryIcon(option.key)}
-                    style={[styles.categoryIconChoice, { backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border }]}
-                  >
-                    <Text style={{ fontSize: 18 }}>{option.emoji}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        ) : null}
+
 
         <View style={styles.serviceHeading}>
           <Text style={[styles.label, { color: colors.text }]}>2. Select service</Text>
@@ -662,6 +620,60 @@ export default function NewWashScreen() {
         </Pressable>
       </ScrollView>
       </KeyboardAvoidingView>
+      <Modal visible={showAddCategoryForm && activeMembership?.role === 'owner'} transparent animationType="fade" statusBarTranslucent onRequestClose={() => { if (!addingCategory) setShowAddCategoryForm(false); }}>
+        <View style={styles.categoryModalBackdrop}>
+          <Pressable accessibilityLabel="Close add category" accessible={false} onPress={() => { if (!addingCategory) setShowAddCategoryForm(false); }} style={StyleSheet.absoluteFill} />
+          <View style={[styles.categoryModal, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={styles.categoryModalHeader}>
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>Add vehicle category</Text>
+                <Text style={[styles.subtitle, { color: colors.mutedText }]}>Enter a name and choose an icon.</Text>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close" disabled={addingCategory} onPress={() => setShowAddCategoryForm(false)}>
+                <Text style={{ color: colors.mutedText, fontSize: 25 }}>×</Text>
+              </Pressable>
+            </View>
+            <TextInput
+              value={newCategoryName}
+              onChangeText={setNewCategoryName}
+              placeholder="New category name"
+              placeholderTextColor={colors.mutedText}
+              editable={!addingCategory}
+              returnKeyType="done"
+              onSubmitEditing={() => void addCategory()}
+              style={[styles.categoryInput, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]}
+            />
+            <Text style={[styles.subtitle, { color: colors.mutedText }]}>Choose an icon</Text>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.categoryIconChoices}>
+              {ICON_OPTIONS.filter(option => option.group === 'Vehicles').map(option => {
+                const selected = newCategoryIcon === option.key;
+                return (
+                  <Pressable
+                    key={option.key}
+                    accessibilityRole="radio"
+                    accessibilityLabel={option.label}
+                    accessibilityState={{ checked: selected }}
+                    disabled={addingCategory}
+                    onPress={() => setNewCategoryIcon(option.key)}
+                    style={[styles.categoryIconChoice, { backgroundColor: selected ? colors.primary : colors.background, borderColor: selected ? colors.primary : colors.border }]}
+                  >
+                    <Text style={{ fontSize: 18 }}>{option.emoji}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            {errorMessage ? <Text style={{ color: colors.danger, fontSize: 12 }}>{errorMessage}</Text> : null}
+            <Pressable
+              accessibilityRole="button"
+              disabled={addingCategory || !newCategoryName.trim()}
+              onPress={() => void addCategory()}
+              style={[styles.addCategoryButton, styles.categoryModalSubmit, { backgroundColor: colors.primary, opacity: addingCategory || !newCategoryName.trim() ? 0.55 : 1 }]}
+            >
+              {addingCategory ? <ActivityIndicator color={colors.onPrimary} size="small" /> : <Text style={{ color: colors.onPrimary, fontSize: 13, fontWeight: '800' }}>Add category</Text>}
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
       <ContactPicker
         visible={contactPickerVisible}
         onClose={() => setContactPickerVisible(false)}
@@ -689,12 +701,15 @@ const styles = StyleSheet.create({
   categoryChoice: { minHeight: 36, borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
   category: { minHeight: 30, borderWidth: 1, borderRadius: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 5 },
   addCategoryChoice: { width: 30, height: 30, borderWidth: 1, borderStyle: 'dashed', borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  addCategoryForm: { gap: 8 },
-  addCategoryRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  categoryIconChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  categoryIconChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingBottom: 4 },
   categoryIconChoice: { width: 36, height: 36, borderWidth: 1, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   categoryInput: { flex: 1, minHeight: 42, borderWidth: 1, borderRadius: 9, paddingHorizontal: 11, fontSize: 13 },
   addCategoryButton: { minWidth: 64, minHeight: 42, borderRadius: 9, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  categoryModalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.58)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  categoryModal: { width: '100%', maxWidth: 420, maxHeight: '82%', borderRadius: 13, borderWidth: 1, padding: 18, gap: 12 },
+  categoryModalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  modalTitle: { fontSize: 18, fontWeight: '800' },
+  categoryModalSubmit: { width: '100%', minHeight: 48, marginTop: 2 },
   plateCard: { height: 76, borderWidth: 1.5, borderColor: '#172033', borderRadius: 13, overflow: 'hidden', flexDirection: 'row', backgroundColor: '#FFFFFF', marginBottom: 2 },
   plateCountry: { width: 48, backgroundColor: '#1749A2', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 7 },
   plateCountryText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
