@@ -309,7 +309,18 @@ export default function VehiclesScreen() {
     if (!dialog?.onConfirm) { setDialog(null); return; }
     setDialogBusy(true);
     try { await dialog.onConfirm(); }
-    catch (error) { setDialog({ title: 'Something went wrong', message: error instanceof Error ? error.message : 'Please try again.' }); }
+    catch (error) {
+      const detail = error && typeof error === 'object' && 'message' in error
+        ? String((error as { message?: unknown }).message ?? '')
+        : error instanceof Error ? error.message : '';
+      const code = error && typeof error === 'object' && 'code' in error
+        ? String((error as { code?: unknown }).code ?? '')
+        : '';
+      setDialog({
+        title: 'Could not complete action',
+        message: [detail || 'Please try again.', code ? 'Error code: ' + code : ''].filter(Boolean).join('\n'),
+      });
+    }
     finally { setDialogBusy(false); }
   }
 
