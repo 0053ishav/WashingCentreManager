@@ -771,19 +771,24 @@ export default function WashDetailsScreen() {
             </View>
 
             <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>Vehicle & customer</Text>
-              {canManage && details.vehicle ? <View style={styles.sectionHeader}>
-                <Text style={[styles.muted, { color: colors.mutedText }]}>Saved vehicle details</Text>
-                <Pressable onPress={openEditVehicle}><Text style={{ color: colors.primary, fontWeight: '800', fontSize: 12 }}>Edit vehicle</Text></Pressable>
-              </View> : null}
+              <View style={styles.sectionHeader}>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>Vehicle</Text>
+                {canManage && details.vehicle ? <Pressable accessibilityRole="button" accessibilityLabel="Edit vehicle details" onPress={openEditVehicle}
+                  style={[styles.iconButton, { width: 34, height: 34, backgroundColor: colors.background, borderColor: colors.border }]}>
+                  <SymbolView name={{ ios: 'pencil', android: 'edit' }} size={16} tintColor={colors.primary} />
+                </Pressable> : null}
+              </View>
               <InfoLine label="Vehicle category" value={label(details.wash.vehicle_category)} colors={colors} />
               <InfoLine label="Vehicle number" value={details.vehicle ? "V-" + String(details.vehicle.vehicle_number).padStart(4, "0") : "Not linked"} colors={colors} />
               <InfoLine label="Registration" value={details.vehicle?.registration_number || 'Not registered'} colors={colors} />
-              <InfoLine label="Vehicle" value={details.vehicle?.make_model || 'Not added'} colors={colors} />
-              {canManage && details.customer ? <View style={styles.sectionHeader}>
-                <Text style={[styles.muted, { color: colors.mutedText }]}>Saved customer details</Text>
-                <Pressable onPress={openEditCustomer}><Text style={{ color: colors.primary, fontWeight: '800', fontSize: 12 }}>Edit customer</Text></Pressable>
-              </View> : null}
+              <InfoLine label="Make / model" value={details.vehicle?.make_model || 'Not added'} colors={colors} />
+              <View style={styles.sectionHeader}>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>Customer</Text>
+                {canManage && details.customer ? <Pressable accessibilityRole="button" accessibilityLabel="Edit customer details" onPress={openEditCustomer}
+                  style={[styles.iconButton, { width: 34, height: 34, backgroundColor: colors.background, borderColor: colors.border }]}>
+                  <SymbolView name={{ ios: 'pencil', android: 'edit' }} size={16} tintColor={colors.primary} />
+                </Pressable> : null}
+              </View>
               <View style={styles.infoLine}>
                 <Text style={[styles.muted, { color: colors.mutedText }]}>Customer</Text>
                 {details.customer?.id ? (
