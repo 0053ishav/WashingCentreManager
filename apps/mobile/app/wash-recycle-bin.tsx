@@ -116,14 +116,14 @@ export default function WashRecycleBinScreen() {
           <Text style={[styles.title, { color: colors.text }]}>Recycle Bin</Text>
           <Text style={[styles.subtitle, { color: colors.mutedText }]}>Deleted washes can be restored from here.</Text>
         </View>
-        <SymbolView name={{ ios: 'trash', android: 'delete', web: 'trash' }} size={21} tintColor={colors.mutedText} />
+        <SymbolView name={{ ios: 'trash.fill', android: 'delete', web: 'delete' }} size={21} tintColor={colors.mutedText} />
       </View>
 
       {query.isPending ? <ActivityIndicator color={colors.primary} style={{ marginTop: 20 }} /> : null}
       {query.error ? <View style={[styles.empty, { backgroundColor: colors.surface, borderColor: colors.border }]}><Text style={{ color: colors.danger, fontWeight: '700' }}>Couldn't load deleted washes.</Text><Pressable onPress={() => void query.refetch()}><Text style={{ color: colors.primary, fontWeight: '800' }}>Try again</Text></Pressable></View> : null}
       {!query.isPending && !query.error && !query.data?.length ? (
         <View style={[styles.empty, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <SymbolView name={{ ios: 'trash', android: 'delete', web: 'trash' }} size={30} tintColor={colors.mutedText} />
+          <SymbolView name={{ ios: 'trash.fill', android: 'delete', web: 'delete' }} size={30} tintColor={colors.mutedText} />
           <Text style={[styles.emptyTitle, { color: colors.text }]}>Recycle Bin is empty</Text>
           <Text style={[styles.subtitle, { color: colors.mutedText }]}>Washes you delete from history will appear here.</Text>
         </View>
