@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { Alert, ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
+import { AppAlert, type AppAlertConfig } from '@/components/AppAlert';
 
 type DeletedWash = {
   id: string;
@@ -29,6 +31,7 @@ export default function WashRecycleBinScreen() {
   const queryClient = useQueryClient();
   const { activeMembership } = useWorkspace();
   const { colors } = useAppTheme();
+  const [appAlert, setAppAlert] = useState<AppAlertConfig | null>(null);
   const insets = useSafeAreaInsets();
   const workspaceId = activeMembership?.workspace_id;
   const canManage = activeMembership?.role === 'owner' || activeMembership?.role === 'manager';
@@ -90,7 +93,7 @@ export default function WashRecycleBinScreen() {
         queryClient.invalidateQueries({ queryKey: ['financial-data', workspaceId] }),
       ]);
     },
-    onError: error => Alert.alert('Could not restore wash', error instanceof Error ? error.message : 'Please try again.'),
+    onError: error => setAppAlert({ title: 'Could not restore wash', message: error instanceof Error ? error.message : 'Please try again.', variant: 'error' }),
   });
 
   if (!canManage) {
@@ -139,13 +142,21 @@ export default function WashRecycleBinScreen() {
               <Text style={{ color: colors.mutedText, fontSize: 10 }}>{wash.status.replace('_', ' ')}</Text>
             </View>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Restore wash W-${String(wash.wash_number).padStart(4, '0')}`} disabled={restoreMutation.isPending} onPress={() => Alert.alert('Restore wash?', `W-${String(wash.wash_number).padStart(4, '0')} will return to active wash history.`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Restore', onPress: () => restoreMutation.mutate(wash) }])} style={[styles.restoreButton, { backgroundColor: colors.primary, opacity: restoreMutation.isPending ? 0.6 : 1 }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Restore wash W-${String(wash.wash_number).padStart(4, '0')}`} disabled={restoreMutation.isPending} onPress={() => setAppAlert({
+              title: 'Restore wash?',
+              message: `W-${String(wash.wash_number).padStart(4, '0')} will return to active wash history.`,
+              buttons: [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Restore', onPress: () => restoreMutation.mutate(wash) },
+              ],
+            })} style={[styles.restoreButton, { backgroundColor: colors.primary, opacity: restoreMutation.isPending ? 0.6 : 1 }]}>
             <SymbolView name={{ ios: 'arrow.uturn.backward', android: 'restore', web: 'undo' }} size={15} tintColor={colors.onPrimary} />
             <Text style={{ color: colors.onPrimary, fontSize: 11, fontWeight: '800' }}>Restore</Text>
           </Pressable>
         </View>
       ))}
     </ScrollView>
+    <AppAlert alert={appAlert} onDismiss={() => setAppAlert(null)} />
   </SafeAreaView>;
 }
 
