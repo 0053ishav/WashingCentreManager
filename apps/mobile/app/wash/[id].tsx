@@ -652,7 +652,8 @@ export default function WashDetailsScreen() {
   const exportWash = async (format: 'txt' | 'csv' | 'pdf') => {
     if (!details) return;
     const washNumber = 'W-' + String(details.wash.wash_number).padStart(4, '0');
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const now = new Date();
+    const stamp = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-') + '_' + [String(now.getHours()).padStart(2, '0'), String(now.getMinutes()).padStart(2, '0'), String(now.getSeconds()).padStart(2, '0')].join('-');
     const filename = 'wash-' + washNumber + '-' + stamp + '.' + format;
     try {
     if (format === 'pdf') {
