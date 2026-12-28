@@ -138,7 +138,7 @@ export default function WashCard({ wash, paidAmount, colors, vehicleEmoji, onPre
       {(onComplete || onDelete) ? (
         <View style={styles.cardActions}>
           {onDelete ? <Pressable accessibilityRole="button" accessibilityLabel={`Move wash W-${String(wash.wash_number).padStart(4, '0')} to Recycle Bin`} hitSlop={8} onPress={onDelete} style={[styles.deleteButton, { backgroundColor: colors.background, borderColor: colors.border }]}>
-            <SymbolView name={{ ios: 'trash', android: 'delete', web: 'trash' }} size={16} tintColor={colors.danger} />
+            <SymbolView name={{ ios: 'trash.fill', android: 'delete', web: 'delete' }} size={16} tintColor={colors.danger} />
           </Pressable> : null}
           {onComplete ? <Pressable accessibilityRole="button" accessibilityLabel={`Mark wash W-${String(wash.wash_number).padStart(4, '0')} as completed`} disabled={completeDisabled} onPress={onComplete} style={[styles.completeButton, { backgroundColor: colors.primary, opacity: completeDisabled ? 0.55 : 1 }]}>
             <Text style={[styles.completeButtonText, { color: colors.onPrimary }]}>✓  Mark completed</Text>
