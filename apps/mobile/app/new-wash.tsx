@@ -54,6 +54,7 @@ export default function NewWashScreen() {
   const [addVehicleExpanded, setAddVehicleExpanded] = useState(false);
   const [addCustomerExpanded, setAddCustomerExpanded] = useState(false);
   const [newVehicleModel, setNewVehicleModel] = useState('');
+  const [newVehicleCategory, setNewVehicleCategory] = useState('car');
   const [newCustomerName, setNewCustomerName] = useState('');
   const [newCustomerPhone, setNewCustomerPhone] = useState('');
   const [inlineSaving, setInlineSaving] = useState(false);
@@ -216,12 +217,13 @@ export default function NewWashScreen() {
       const { data, error } = await supabase.from('vehicles').insert({
         workspace_id: workspaceId,
         registration_number: registrationNumber.trim() || null,
-        vehicle_category: category,
+        vehicle_category: newVehicleCategory,
         make_model: newVehicleModel.trim() || null,
         customer_id: customerId,
       }).select('id').single();
       if (error) throw error;
       setVehicleId(data.id);
+      setCategory(newVehicleCategory);
       setNewVehicleModel('');
       setAddVehicleExpanded(false);
       await queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] });
@@ -293,7 +295,7 @@ export default function NewWashScreen() {
               <Text style={{ color: colors.primary, fontSize: 10, fontWeight: '900' }}>{'V-' + String(v.vehicle_number).padStart(4, '0')}</Text>
               <Text style={{ color: colors.text, fontWeight: '700' }}>{v.registration_number || 'No registration'} · {v.make_model || categoryLabel(v.vehicle_category ?? 'vehicle')}</Text>
             </Pressable>)}
-            <Pressable onPress={() => { setVehicleId(null); setAddVehicleExpanded(true); setVehicleDropdownOpen(false); }} style={[styles.addInlineAction, { borderTopColor: colors.border }]}>
+            <Pressable onPress={() => { setVehicleId(null); setNewVehicleCategory(category); setAddVehicleExpanded(true); setVehicleDropdownOpen(false); }} style={[styles.addInlineAction, { borderTopColor: colors.border }]}>
               <Text style={{ color: colors.primary, fontWeight: '800' }}>＋ Add new vehicle</Text>
             </Pressable>
           </View> : null}
@@ -301,7 +303,13 @@ export default function NewWashScreen() {
             <Text style={[styles.label, { color: colors.text }]}>New vehicle details</Text>
             <TextInput value={newVehicleModel} onChangeText={setNewVehicleModel} placeholder="Make / model (optional)" placeholderTextColor={colors.mutedText}
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
-            <Text style={[styles.subtitle, { color: colors.mutedText }]}>Registration number is taken from the plate above. Category is taken from the selection below.</Text>
+            <Text style={[styles.subtitle, { color: colors.mutedText }]}>Vehicle category</Text>
+            <View style={styles.choices}>
+              {availableCategories.map(item => <Pressable key={item} onPress={() => setNewVehicleCategory(item)}
+                style={[styles.categoryChoice, { backgroundColor: newVehicleCategory === item ? colors.primary : colors.background, borderColor: newVehicleCategory === item ? colors.primary : colors.border }]}>
+                <Text style={{ color: newVehicleCategory === item ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '700' }}>{categoryLabel(item)}</Text>
+              </Pressable>)}
+            </View>
             <Pressable disabled={inlineSaving} onPress={() => void addVehicle()} style={[styles.inlineSave, { backgroundColor: colors.primary, opacity: inlineSaving ? 0.6 : 1 }]}>
               {inlineSaving ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Save vehicle details</Text>}
             </Pressable>
@@ -525,6 +533,7 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 11, lineHeight: 17 },
   label: { fontSize: 14, fontWeight: '800' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
+  categoryChoice: { minHeight: 36, borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
   category: { minHeight: 72, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 16 },
   plateCard: { height: 76, borderWidth: 1.5, borderColor: '#172033', borderRadius: 13, overflow: 'hidden', flexDirection: 'row', backgroundColor: '#FFFFFF', marginBottom: 2 },
   plateCountry: { width: 48, backgroundColor: '#1749A2', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 7 },
