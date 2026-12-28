@@ -395,25 +395,42 @@ export default function WashDetailsScreen() {
 
 
   const openEditVehicle = () => {
-    if (!details?.vehicle) return;
-    setVehicleRegistration(details.vehicle.registration_number ?? '');
-    setVehicleModel(details.vehicle.make_model ?? '');
-    setVehicleCategory(details.vehicle.vehicle_category ?? details.wash.vehicle_category ?? 'car');
+    if (!details) return;
+    setVehicleRegistration(details.vehicle?.registration_number ?? '');
+    setVehicleModel(details.vehicle?.make_model ?? '');
+    setVehicleCategory(details.vehicle?.vehicle_category ?? details.wash.vehicle_category ?? 'car');
     setVehicleError(null);
     setEditingVehicle(true);
   };
 
   const saveVehicleMutation = useMutation({
     mutationFn: async () => {
-      if (!workspaceId || !details?.vehicle) throw new Error('Saved vehicle is unavailable.');
-      const { error } = await supabase.from('vehicles').update({
-        registration_number: vehicleRegistration.trim().toUpperCase() || null,
-        make_model: vehicleModel.trim() || null,
-        vehicle_category: vehicleCategory.trim().toLowerCase() || 'other',
-      }).eq('id', details.vehicle.id).eq('workspace_id', workspaceId);
-      if (error) throw error;
+      if (!workspaceId || !id || !details) throw new Error('Wash record is unavailable.');
+      const nextCategory = vehicleCategory.trim().toLowerCase() || 'other';
+      let vehicleId = details.vehicle?.id ?? null;
+
+      if (vehicleId) {
+        const { error } = await supabase.from('vehicles').update({
+          registration_number: vehicleRegistration.trim().toUpperCase() || null,
+          make_model: vehicleModel.trim() || null,
+          vehicle_category: nextCategory,
+        }).eq('id', vehicleId).eq('workspace_id', workspaceId);
+        if (error) throw error;
+      } else {
+        const { data: createdVehicle, error } = await supabase.from('vehicles').insert({
+          workspace_id: workspaceId,
+          registration_number: vehicleRegistration.trim().toUpperCase() || null,
+          make_model: vehicleModel.trim() || null,
+          vehicle_category: nextCategory,
+          customer_id: details.customer?.id ?? null,
+        }).select('id').single();
+        if (error) throw error;
+        vehicleId = createdVehicle.id;
+      }
+
       const { error: washError } = await supabase.from('wash_records').update({
-        vehicle_category: vehicleCategory.trim().toLowerCase() || 'other',
+        vehicle_id: vehicleId,
+        vehicle_category: nextCategory,
       }).eq('id', id).eq('workspace_id', workspaceId);
       if (washError) throw washError;
     },
@@ -985,7 +1002,7 @@ export default function WashDetailsScreen() {
         <View style={styles.exportOverlay}>
           <View style={[styles.exportModal, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.exportTitle, { color: colors.text }]}>Edit vehicle</Text>
-            <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>{details?.vehicle ? 'V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : 'Vehicle details'}</Text>
+            <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>{details?.vehicle ? 'V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : 'Add vehicle to this wash'}</Text>
             <Text style={[styles.fieldLabel, { color: colors.text }]}>Registration number</Text>
             <TextInput value={vehicleRegistration} onChangeText={setVehicleRegistration} autoCapitalize="characters" placeholder="e.g. HR05AB1234" placeholderTextColor={colors.mutedText}
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
