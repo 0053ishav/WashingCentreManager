@@ -323,41 +323,51 @@ export default function NewWashScreen() {
           {vehiclesQuery.error ? <Text style={{ color: colors.danger, fontSize: 11 }}>Could not load saved vehicles. You can enter a registration number instead.</Text> : null}
         </View>
 
-        <View style={styles.vehiclePickerArea}>
-          <Pressable
-            onPress={() => { setCustomerDropdownOpen(v => !v); setAddCustomerExpanded(false); }}
-            accessibilityRole="button"
-            accessibilityLabel="Select an existing customer"
-            style={[styles.vehiclePickerButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          >
-            <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>
-              {customerDropdownOpen ? 'Close' : customerId ? 'Change saved customer' : 'Select existing customer'}
-            </Text>
-          </Pressable>
+        <View style={{ gap: 8 }}>
+          <Text style={[styles.label, { color: colors.text }]}>Customer</Text>
+          <View style={styles.customerModeChoices}>
+            <Pressable
+              onPress={() => { setCustomerId(null); setCustomerDropdownOpen(false); setAddCustomerExpanded(false); setCustomerSearch(''); }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: !customerId && !customerDropdownOpen && !addCustomerExpanded }}
+              style={[styles.customerModeButton, { backgroundColor: !customerId && !customerDropdownOpen && !addCustomerExpanded ? colors.primary : colors.surface, borderColor: !customerId && !customerDropdownOpen && !addCustomerExpanded ? colors.primary : colors.border }]}
+            >
+              <Text style={{ color: !customerId && !customerDropdownOpen && !addCustomerExpanded ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '800' }}>Walk-in</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => { setCustomerDropdownOpen(v => !v); setAddCustomerExpanded(false); }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: Boolean(customerId) || customerDropdownOpen }}
+              style={[styles.customerModeButton, { backgroundColor: customerId || customerDropdownOpen ? colors.primary : colors.surface, borderColor: customerId || customerDropdownOpen ? colors.primary : colors.border }]}
+            >
+              <Text style={{ color: customerId || customerDropdownOpen ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '800' }}>Existing customer</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => { setCustomerDropdownOpen(false); setAddCustomerExpanded(v => !v); }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: addCustomerExpanded }}
+              style={[styles.customerModeButton, { backgroundColor: addCustomerExpanded ? colors.primary : colors.surface, borderColor: addCustomerExpanded ? colors.primary : colors.border }]}
+            >
+              <Text style={{ color: addCustomerExpanded ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '800' }}>New customer</Text>
+            </Pressable>
+          </View>
           {customerId ? (
             <Text style={[styles.subtitle, { color: colors.mutedText }]}>
-              {(customersQuery.data ?? []).find(customer => customer.id === customerId)?.name || 'Saved customer linked'}
+              Selected: {(customersQuery.data ?? []).find(customer => customer.id === customerId)?.name || 'Saved customer'}
             </Text>
-          ) : (
-            <Text style={[styles.subtitle, { color: colors.mutedText, textAlign: 'right' }]}>Walk-in customer</Text>
-          )}
+          ) : null}
           {customerDropdownOpen ? <View style={[styles.dropdownPanel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <TextInput value={customerSearch} onChangeText={setCustomerSearch} placeholder="Search customer no., name or phone" placeholderTextColor={colors.mutedText}
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
-            <Pressable onPress={() => { setCustomerId(null); setCustomerDropdownOpen(false); setCustomerSearch(''); }} style={styles.dropdownOption}>
-              <Text style={{ color: colors.text, fontWeight: '700' }}>Walk-in / no customer</Text>
-            </Pressable>
             {filteredCustomers.map(customer => <Pressable key={customer.id} onPress={() => { setCustomerId(customer.id); setCustomerSearch(''); setCustomerDropdownOpen(false); }} style={[styles.dropdownOption, { borderTopWidth: 1, borderTopColor: colors.border }]}>
               <Text style={{ color: colors.primary, fontSize: 10, fontWeight: '900' }}>{'C-' + String(customer.customer_number).padStart(4, '0')}</Text>
               <Text style={{ color: colors.text, fontWeight: '700' }}>{customer.name}</Text>
               {customer.phone ? <Text style={{ color: colors.mutedText, fontSize: 10 }}>{customer.phone}</Text> : null}
             </Pressable>)}
-            <Pressable onPress={() => { setAddCustomerExpanded(true); setCustomerDropdownOpen(false); }} style={[styles.addInlineAction, { borderTopColor: colors.border }]}>
-              <Text style={{ color: colors.primary, fontWeight: '800' }}>＋ Add new customer</Text>
-            </Pressable>
+            {!filteredCustomers.length ? <Text style={[styles.subtitle, { color: colors.mutedText, padding: 8 }]}>No matching customers.</Text> : null}
           </View> : null}
           {addCustomerExpanded ? <View style={[styles.inlineForm, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.label, { color: colors.text }]}>New customer</Text>
+            <Text style={[styles.label, { color: colors.text }]}>New customer details</Text>
             <TextInput value={newCustomerName} onChangeText={setNewCustomerName} placeholder="Customer name *" placeholderTextColor={colors.mutedText}
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
             <TextInput value={newCustomerPhone} onChangeText={setNewCustomerPhone} keyboardType="phone-pad" placeholder="Phone number (optional)" placeholderTextColor={colors.mutedText}
@@ -560,6 +570,8 @@ const styles = StyleSheet.create({
   pickerResults: { gap: 6 },
   vehiclePickerArea: { alignItems: 'stretch', gap: 5, marginTop: -7, marginBottom: 1 },
   vehiclePickerButton: { alignSelf: 'flex-end', minHeight: 30, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, alignItems: 'center', justifyContent: 'center' },
+  customerModeChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  customerModeButton: { minHeight: 36, borderWidth: 1, borderRadius: 9, paddingHorizontal: 11, alignItems: 'center', justifyContent: 'center' },
   dropdownTrigger: { minHeight: 58, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 10 },
   dropdownTitle: { fontSize: 13, fontWeight: '800' },
   dropdownPanel: { borderWidth: 1, borderRadius: 11, padding: 9, gap: 5 },
