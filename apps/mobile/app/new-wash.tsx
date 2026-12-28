@@ -64,6 +64,9 @@ export default function NewWashScreen() {
   const [newCustomerPhone, setNewCustomerPhone] = useState('');
   const [contactPickerVisible, setContactPickerVisible] = useState(false);
   const [inlineSaving, setInlineSaving] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [showAddCategoryForm, setShowAddCategoryForm] = useState(false);
+  const [addingCategory, setAddingCategory] = useState(false);
 
   const servicesQuery = useQuery({
     queryKey: ['wash-services', workspaceId],
@@ -261,6 +264,39 @@ export default function NewWashScreen() {
     setErrorMessage(null);
   };
 
+  const addCategory = async () => {
+    const categoryKey = normalizeCategoryKey(newCategoryName);
+    if (!categoryKey) {
+      setErrorMessage('Enter a category name first.');
+      return;
+    }
+    if (availableCategories.some(value => normalizeCategoryKey(value) === categoryKey)) {
+      setErrorMessage('That vehicle category already exists.');
+      return;
+    }
+    if (!workspaceId) return;
+    setAddingCategory(true);
+    try {
+      const { error } = await supabase.from('workspace_vehicle_categories').insert({
+        workspace_id: workspaceId,
+        category_key: categoryKey,
+        icon_key: 'car-front',
+      });
+      if (error) throw error;
+      setCategory(categoryKey);
+      setVehicleId(null);
+      setServiceId(null);
+      setNewCategoryName('');
+      setShowAddCategoryForm(false);
+      setErrorMessage(null);
+      await queryClient.invalidateQueries({ queryKey: ['workspace-vehicle-categories', workspaceId] });
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not add vehicle category.');
+    } finally {
+      setAddingCategory(false);
+    }
+  };
+
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}>
@@ -420,12 +456,43 @@ export default function NewWashScreen() {
                   { backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border },
                 ]}
               >
-                <Text style={{ fontSize: 22 }}>{getIconEmoji(categoryIcons[item] ?? defaultVehicleIcon(item))}</Text>
-                <Text style={{ color: selected ? colors.onPrimary : colors.text, fontWeight: '700' }}>{categoryLabel(item)}</Text>
+                <Text style={{ color: selected ? colors.onPrimary : colors.text, fontSize: 11, fontWeight: '700' }}>{categoryLabel(item)}</Text>
               </Pressable>
             );
           })}
+          {activeMembership?.role === 'owner' ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add vehicle category"
+              onPress={() => { setShowAddCategoryForm(value => !value); setErrorMessage(null); }}
+              style={[styles.addCategoryChoice, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            >
+              <Text style={{ color: colors.primary, fontSize: 17, fontWeight: '700' }}>＋</Text>
+            </Pressable>
+          ) : null}
         </View>
+        {activeMembership?.role === 'owner' && showAddCategoryForm ? (
+          <View style={styles.addCategoryRow}>
+            <TextInput
+              value={newCategoryName}
+              onChangeText={setNewCategoryName}
+              placeholder="New category name"
+              placeholderTextColor={colors.mutedText}
+              editable={!addingCategory}
+              returnKeyType="done"
+              onSubmitEditing={() => void addCategory()}
+              style={[styles.categoryInput, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]}
+            />
+            <Pressable
+              accessibilityRole="button"
+              disabled={addingCategory || !newCategoryName.trim()}
+              onPress={() => void addCategory()}
+              style={[styles.addCategoryButton, { backgroundColor: colors.primary, opacity: addingCategory || !newCategoryName.trim() ? 0.55 : 1 }]}
+            >
+              {addingCategory ? <ActivityIndicator color={colors.onPrimary} size="small" /> : <Text style={{ color: colors.onPrimary, fontSize: 12, fontWeight: '800' }}>Add</Text>}
+            </Pressable>
+          </View>
+        ) : null}
 
         <View style={styles.serviceHeading}>
           <Text style={[styles.label, { color: colors.text }]}>2. Select service</Text>
@@ -596,7 +663,11 @@ const styles = StyleSheet.create({
   label: { fontSize: 14, fontWeight: '800' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
   categoryChoice: { minHeight: 36, borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
-  category: { minHeight: 72, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 16 },
+  category: { minHeight: 30, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 5 },
+  addCategoryChoice: { width: 30, height: 30, borderWidth: 1, borderStyle: 'dashed', borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  addCategoryRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  categoryInput: { flex: 1, minHeight: 42, borderWidth: 1, borderRadius: 9, paddingHorizontal: 11, fontSize: 13 },
+  addCategoryButton: { minWidth: 64, minHeight: 42, borderRadius: 9, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   plateCard: { height: 76, borderWidth: 1.5, borderColor: '#172033', borderRadius: 13, overflow: 'hidden', flexDirection: 'row', backgroundColor: '#FFFFFF', marginBottom: 2 },
   plateCountry: { width: 48, backgroundColor: '#1749A2', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 7 },
   plateCountryText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
