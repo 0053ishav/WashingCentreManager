@@ -100,15 +100,17 @@ function escapeHtml(value: string | number | null | undefined) {
 }
 
 async function getAppIconDataUri(): Promise<string> {
+  const asset = Image.resolveAssetSource(require('../../assets/images/icon.png'));
+  if (!asset?.uri) return '';
   try {
-    const asset = Image.resolveAssetSource(require('../../assets/images/icon.png'));
-    if (!asset?.uri) return '';
     const base64 = await FileSystem.readAsStringAsync(asset.uri, {
       encoding: FileSystem.EncodingType.Base64,
     });
     return 'data:image/png;base64,' + base64;
   } catch {
-    return '';
+    // Keep a local asset URI fallback so the PDF can still load the bundled icon
+    // when the filesystem cannot read the resolved asset directly.
+    return asset.uri;
   }
 }
 
@@ -675,7 +677,7 @@ export default function WashDetailsScreen() {
   body { font-family: Arial, Helvetica, sans-serif; color: #172033; font-size: 11px; line-height: 1.5; }
   .top { display:flex; justify-content:space-between; align-items:center; border-bottom:3px solid #1677e8; padding-bottom:16px; margin-bottom:20px; }
   .brand { display:flex; align-items:center; gap:12px; }
-  .app-icon { width:48px; height:48px; object-fit:contain; border-radius:10px; }
+  .app-icon { width:56px; height:56px; object-fit:contain; border-radius:10px; }
   h1 { margin:0; font-size:24px; letter-spacing:.4px; }
   .eyebrow { color:#667085; font-size:9px; font-weight:bold; letter-spacing:1.6px; margin-bottom:5px; }
   .date { color:#667085; text-align:right; font-size:10px; }
