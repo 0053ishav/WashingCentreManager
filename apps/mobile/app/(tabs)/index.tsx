@@ -463,7 +463,7 @@ const styles = StyleSheet.create({
   empty: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 14, padding: 18, gap: 7 },
   emptyTitle: { fontSize: 14, fontWeight: '700' },
   emptyHint: { fontSize: 12 },
-  loading: { paddingVertical: 24 },
+  loading: { paddingVertical: 24, alignItems: 'center', justifyContent: 'center' },
   errorCard: { borderWidth: 1, borderRadius: 13, padding: 15, gap: 10 },
   errorText: { fontSize: 13, fontWeight: '600' },
   refreshHint: { fontSize: 10, textAlign: 'center', marginTop: -5 },
