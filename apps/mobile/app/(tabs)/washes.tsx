@@ -149,7 +149,7 @@ export default function WashesScreen() {
     <View style={styles.heading}><View><Text style={[styles.title, { color: colors.text }]}>Wash history</Text><Text style={[styles.subtitle, { color: colors.mutedText }]}>Recent activity from this workspace.</Text></View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         {canManage ? <Pressable accessibilityRole="button" accessibilityLabel="Open wash recycle bin" onPress={() => router.push('/wash-recycle-bin')} style={[styles.filterButton, { backgroundColor: colors.surface, borderColor: colors.border, minWidth: 42, paddingHorizontal: 10 }]}>
-          <SymbolView name={{ ios: 'trash', android: 'delete', web: 'trash' }} size={18} tintColor={colors.primary} />
+          <SymbolView name={{ ios: 'trash.fill', android: 'delete', web: 'delete' }} size={18} tintColor={colors.primary} />
         </Pressable> : null}
         {canManage ? <Pressable onPress={() => router.push('/new-wash')} style={[styles.button, { backgroundColor: colors.primary }]}><Text style={{ color: colors.onPrimary, fontWeight: '800' }}>＋ New</Text></Pressable> : null}
       </View></View>
