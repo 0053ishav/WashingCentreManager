@@ -9,12 +9,14 @@ import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
 import { defaultVehicleIcon, getIconEmoji } from '@/constants/icons';
 import CompleteWashModal, { type CompletionPaymentMethod } from '@/components/CompleteWashModal';
+import { AppAlert, type AppAlertConfig } from '@/components/AppAlert';
 import WashCard from '@/components/WashCard';
 type Wash = { id: string; wash_number: number; service_name: string; price: number; status: string; created_at: string; vehicle_category: string | null; vehicle_id: string | null; customer_id: string | null; registration_number?: string | null; make_model?: string | null; customer_name?: string | null; vehicle_number?: number | null; customer_number?: number | null; paid_total?: number; };
 export default function WashesScreen() {
   const router = useRouter(); const supabase = useSupabase(); const queryClient = useQueryClient(); const { activeMembership } = useWorkspace(); const { colors } = useAppTheme(); const insets = useSafeAreaInsets();
   const workspaceId = activeMembership?.workspace_id; const canManage = activeMembership?.role !== 'viewer';
   const [washToComplete, setWashToComplete] = useState<Wash | null>(null);
+  const [appAlert, setAppAlert] = useState<AppAlertConfig | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('all');
@@ -81,11 +83,11 @@ export default function WashesScreen() {
     return matchesStatus && matchesPayment && matchesDate && (!q || ('W-' + String(w.wash_number).padStart(4, '0')).toLowerCase().includes(q) || (w.vehicle_number ? ('V-' + String(w.vehicle_number).padStart(4, '0')).toLowerCase().includes(q) : false) || (w.customer_number ? ('C-' + String(w.customer_number).padStart(4, '0')).toLowerCase().includes(q) : false) || w.service_name.toLowerCase().includes(q) || (w.vehicle_category ?? '').toLowerCase().includes(q) || w.status.toLowerCase().includes(q) || (w.registration_number ?? '').toLowerCase().includes(q) || (w.make_model ?? '').toLowerCase().includes(q) || (w.customer_name ?? '').toLowerCase().includes(q));
   });
 
-  const deleteWash = async (wash: Wash) => {
-    Alert.alert(
-      'Move wash to Recycle Bin?',
-      `W-${String(wash.wash_number).padStart(4, '0')} will be removed from active wash history. You can restore it later.`,
-      [
+  const deleteWash = (wash: Wash) => {
+    setAppAlert({
+      title: 'Move wash to Recycle Bin?',
+      message: `W-${String(wash.wash_number).padStart(4, '0')} will be removed from active wash history. You can restore it later.`,
+      buttons: [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Move to Recycle Bin',
@@ -96,7 +98,7 @@ export default function WashesScreen() {
               .update({ deleted_at: new Date().toISOString() })
               .eq('id', wash.id).eq('workspace_id', workspaceId).is('deleted_at', null);
             if (error) {
-              Alert.alert('Could not delete wash', error.message);
+              setAppAlert({ title: 'Could not move wash to Recycle Bin', message: error.message, variant: 'error' });
               return;
             }
             await Promise.all([
@@ -108,7 +110,7 @@ export default function WashesScreen() {
           },
         },
       ],
-    );
+    });
   };
 
   const completeMutation = useMutation({
@@ -202,6 +204,7 @@ export default function WashesScreen() {
       </View>
     </View>
   </Modal>
+  <AppAlert alert={appAlert} onDismiss={() => setAppAlert(null)} />
   <CompleteWashModal
     visible={Boolean(washToComplete)}
     washLabel={washToComplete?.service_name}
