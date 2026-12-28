@@ -7,6 +7,7 @@ import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
 import { defaultVehicleIcon, getIconEmoji } from '@/constants/icons';
+import { ContactPicker } from '@/components/ContactPicker';
 
 type Service = {
   id: string;
@@ -57,6 +58,7 @@ export default function NewWashScreen() {
   const [newVehicleCategory, setNewVehicleCategory] = useState('car');
   const [newCustomerName, setNewCustomerName] = useState('');
   const [newCustomerPhone, setNewCustomerPhone] = useState('');
+  const [contactPickerVisible, setContactPickerVisible] = useState(false);
   const [inlineSaving, setInlineSaving] = useState(false);
 
   const servicesQuery = useQuery({
@@ -372,6 +374,9 @@ export default function NewWashScreen() {
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
             <TextInput value={newCustomerPhone} onChangeText={setNewCustomerPhone} keyboardType="phone-pad" placeholder="Phone number (optional)" placeholderTextColor={colors.mutedText}
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
+            <Pressable accessibilityRole="button" onPress={() => setContactPickerVisible(true)} style={[styles.contactButton, { backgroundColor: colors.background, borderColor: colors.border }]}>
+              <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>Select from phone contacts</Text>
+            </Pressable>
             <Pressable disabled={inlineSaving} onPress={() => void addCustomer()} style={[styles.inlineSave, { backgroundColor: colors.primary, opacity: inlineSaving ? 0.6 : 1 }]}>
               {inlineSaving ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Save customer</Text>}
             </Pressable>
@@ -546,6 +551,17 @@ export default function NewWashScreen() {
         </Pressable>
       </ScrollView>
       </KeyboardAvoidingView>
+      <ContactPicker
+        visible={contactPickerVisible}
+        onClose={() => setContactPickerVisible(false)}
+        onSelect={({ name: contactName, phone }) => {
+          setNewCustomerName(contactName);
+          setNewCustomerPhone(phone);
+          setAddCustomerExpanded(true);
+          setCustomerDropdownOpen(false);
+          setCustomerId(null);
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -579,6 +595,7 @@ const styles = StyleSheet.create({
   addInlineAction: { minHeight: 42, borderTopWidth: 1, justifyContent: 'center', paddingHorizontal: 8, marginTop: 3 },
   inlineForm: { borderWidth: 1, borderRadius: 11, padding: 11, gap: 9 },
   inlineSave: { minHeight: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  contactButton: { minHeight: 38, borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
   pickerOption: { minHeight: 42, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center', gap: 2 },
   paymentSection: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 10 },
   statusOption: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
