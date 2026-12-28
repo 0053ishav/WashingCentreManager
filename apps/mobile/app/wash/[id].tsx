@@ -448,22 +448,46 @@ export default function WashDetailsScreen() {
   });
 
   const openEditCustomer = () => {
-    if (!details?.customer) return;
-    setCustomerName(details.customer.name);
-    setCustomerPhone(details.customer.phone ?? '');
+    if (!details) return;
+    setCustomerName(details.customer?.name ?? '');
+    setCustomerPhone(details.customer?.phone ?? '');
     setCustomerError(null);
     setEditingCustomer(true);
   };
 
   const saveCustomerMutation = useMutation({
     mutationFn: async () => {
-      if (!workspaceId || !details?.customer) throw new Error('Saved customer is unavailable.');
+      if (!workspaceId || !id || !details) throw new Error('Wash record is unavailable.');
       if (!customerName.trim()) throw new Error('Enter the customer name.');
-      const { error } = await supabase.from('customers').update({
-        name: customerName.trim(),
-        phone: customerPhone.trim() || null,
-      }).eq('id', details.customer.id).eq('workspace_id', workspaceId);
-      if (error) throw error;
+
+      let customerId = details.customer?.id ?? null;
+      if (customerId) {
+        const { error } = await supabase.from('customers').update({
+          name: customerName.trim(),
+          phone: customerPhone.trim() || null,
+        }).eq('id', customerId).eq('workspace_id', workspaceId);
+        if (error) throw error;
+      } else {
+        const { data: createdCustomer, error } = await supabase.from('customers').insert({
+          workspace_id: workspaceId,
+          name: customerName.trim(),
+          phone: customerPhone.trim() || null,
+        }).select('id').single();
+        if (error) throw error;
+        customerId = createdCustomer.id;
+
+        const { error: washError } = await supabase.from('wash_records').update({
+          customer_id: customerId,
+        }).eq('id', id).eq('workspace_id', workspaceId);
+        if (washError) throw washError;
+
+        if (details.vehicle?.id) {
+          const { error: vehicleError } = await supabase.from('vehicles').update({
+            customer_id: customerId,
+          }).eq('id', details.vehicle.id).eq('workspace_id', workspaceId);
+          if (vehicleError) throw vehicleError;
+        }
+      }
     },
     onSuccess: async () => {
       setEditingCustomer(false);
@@ -473,9 +497,10 @@ export default function WashDetailsScreen() {
         queryClient.invalidateQueries({ queryKey: ['customers', workspaceId] }),
         queryClient.invalidateQueries({ queryKey: ['customer-history', workspaceId] }),
         queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] }),
+        queryClient.invalidateQueries({ queryKey: ['vehicle-history', workspaceId] }),
       ]);
     },
-    onError: error => setCustomerError(error instanceof Error ? error.message : 'Could not update customer.'),
+    onError: error => setCustomerError(error instanceof Error ? error.message : 'Could not save customer.'),
   });
 
   const receiptText = () => {
@@ -801,7 +826,7 @@ export default function WashDetailsScreen() {
               <InfoLine label="Make / model" value={details.vehicle?.make_model || 'Not added'} colors={colors} />
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>Customer</Text>
-                {canManage && details.customer ? <Pressable accessibilityRole="button" accessibilityLabel="Edit customer details" onPress={openEditCustomer}
+                {canManage ? <Pressable accessibilityRole="button" accessibilityLabel={details.customer ? "Edit customer details" : "Add customer details"} onPress={openEditCustomer}
                   style={[styles.iconButton, { width: 34, height: 34, backgroundColor: colors.background, borderColor: colors.border }]}>
                   <SymbolView name={{ ios: 'pencil', android: 'edit' }} size={16} tintColor={colors.primary} />
                 </Pressable> : null}
@@ -1028,8 +1053,8 @@ export default function WashDetailsScreen() {
       <Modal visible={editingCustomer} transparent animationType="fade" onRequestClose={() => setEditingCustomer(false)}>
         <View style={styles.exportOverlay}>
           <View style={[styles.exportModal, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.exportTitle, { color: colors.text }]}>Edit customer</Text>
-            <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>{details?.customer ? 'C-' + String(details.customer.customer_number).padStart(4, '0') : 'Customer details'}</Text>
+            <Text style={[styles.exportTitle, { color: colors.text }]}>{details?.customer ? 'Edit customer' : 'Add customer'}</Text>
+            <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>{details?.customer ? 'C-' + String(details.customer.customer_number).padStart(4, '0') : 'Create a customer and link to this wash'}</Text>
             <Text style={[styles.fieldLabel, { color: colors.text }]}>Customer name</Text>
             <TextInput value={customerName} onChangeText={setCustomerName} placeholder="Customer name" placeholderTextColor={colors.mutedText}
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
@@ -1038,7 +1063,7 @@ export default function WashDetailsScreen() {
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
             {customerError ? <Text style={{ color: colors.danger, fontSize: 12 }}>{customerError}</Text> : null}
             <Pressable disabled={saveCustomerMutation.isPending} onPress={() => saveCustomerMutation.mutate()} style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: saveCustomerMutation.isPending ? 0.6 : 1 }]}>
-              {saveCustomerMutation.isPending ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Save customer</Text>}
+              {saveCustomerMutation.isPending ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>{details?.customer ? 'Save customer' : 'Add customer'}</Text>}
             </Pressable>
             <Pressable onPress={() => setEditingCustomer(false)} style={[styles.exportCancel, { borderColor: colors.border }]}><Text style={{ color: colors.text, fontWeight: '800' }}>Cancel</Text></Pressable>
           </View>
