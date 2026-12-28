@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useAuth } from '@clerk/expo';
 import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,6 +14,7 @@ type MemberRow = {
   id: string;
   user_id: string;
   role: WorkspaceRole;
+  is_primary_owner: boolean;
   created_at: string;
   profile: { email: string | null; display_name: string | null } | null;
 };
@@ -36,6 +38,7 @@ function invitationStatus(item: InvitationRow) {
 
 export default function TeamMembersScreen() {
   const router = useRouter();
+  const { userId } = useAuth();
   const supabase = useSupabase();
   const queryClient = useQueryClient();
   const { activeMembership } = useWorkspace();
@@ -55,7 +58,7 @@ export default function TeamMembersScreen() {
     queryFn: async () => {
       const [membersResult, invitationsResult] = await Promise.all([
         supabase.from('workspace_members')
-          .select('id, user_id, role, created_at, profile:profiles(email, display_name)')
+          .select('id, user_id, role, is_primary_owner, created_at, profile:profiles(email, display_name)')
           .eq('workspace_id', workspaceId!)
           .order('created_at', { ascending: true }),
         supabase.from('workspace_invitations')
@@ -71,6 +74,8 @@ export default function TeamMembersScreen() {
       };
     },
   });
+
+  const isCurrentUserPrimaryOwner = Boolean(query.data?.members.find((member) => member.user_id === userId)?.is_primary_owner);
 
   const pendingCount = useMemo(
     () => (query.data?.invitations ?? []).filter((item) => invitationStatus(item) === 'Pending').length,
@@ -139,6 +144,31 @@ export default function TeamMembersScreen() {
     });
   }
 
+  function confirmRoleChange(member: MemberRow, nextRole: WorkspaceRole) {
+    const label = member.profile?.display_name || member.profile?.email || 'This member';
+    setAlert({
+      title: nextRole === 'owner' ? 'Promote to owner?' : 'Change member role?',
+      message: nextRole === 'owner'
+        ? label + ' will gain owner permissions and be able to manage workspace members.'
+        : label + ' will become a ' + nextRole + '.',
+      variant: 'warning',
+      buttons: [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Confirm',
+          onPress: () => void (async () => {
+            const { error } = await supabase.rpc('update_workspace_member_role', {
+              p_membership_id: member.id,
+              p_role: nextRole,
+            });
+            if (error) setAlert({ title: 'Could not update role', message: error.message, variant: 'error' });
+            else await queryClient.invalidateQueries({ queryKey: ['workspace-team', workspaceId] });
+          })(),
+        },
+      ],
+    });
+  }
+
   function confirmRemove(member: MemberRow) {
     const label = member.profile?.display_name || member.profile?.email || 'this member';
     setAlert({
@@ -165,7 +195,7 @@ export default function TeamMembersScreen() {
       <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
         <View style={styles.container}>
           <Text style={[styles.title, { color: colors.text }]}>Team Members</Text>
-          <Text style={{ color: colors.mutedText }}>Only the workspace owner can manage team members.</Text>
+          <Text style={{ color: colors.mutedText }}>Only workspace owners can manage team members.</Text>
           <Pressable onPress={() => router.back()} style={[styles.secondaryButton, { borderColor: colors.border }]}>
             <Text style={{ color: colors.text, fontWeight: '700' }}>Go back</Text>
           </Pressable>
@@ -213,7 +243,7 @@ export default function TeamMembersScreen() {
 
         <Text style={[styles.sectionTitle, { color: colors.text }]}>Current members</Text>
         {query.data?.members.map((member) => {
-          const isOwnerMember = member.role === 'owner';
+          const isPrimaryOwnerMember = member.is_primary_owner;
           const memberName = member.profile?.display_name || member.profile?.email || 'Workspace member';
           return (
             <View key={member.id} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -226,13 +256,37 @@ export default function TeamMembersScreen() {
                   <Text style={[styles.subtitle, { color: colors.mutedText }]}>{member.profile?.email || 'Email unavailable'}</Text>
                 </View>
                 <View style={[styles.roleBadge, { backgroundColor: colors.background, borderColor: colors.border }]}>
-                  <Text style={{ color: colors.primary, fontSize: 10, fontWeight: '900' }}>{member.role.toUpperCase()}</Text>
+                  <Text style={{ color: colors.primary, fontSize: 10, fontWeight: '900' }}>{isPrimaryOwnerMember ? 'PRIMARY OWNER' : member.role.toUpperCase()}</Text>
                 </View>
               </View>
-              {!isOwnerMember ? (
-                <Pressable onPress={() => confirmRemove(member)} style={styles.removeButton}>
-                  <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '800' }}>Remove access</Text>
-                </Pressable>
+              {member.user_id !== userId && !isPrimaryOwnerMember ? (
+                <View style={styles.invitationActions}>
+                  {member.role === 'viewer' ? (
+                    <Pressable onPress={() => confirmRoleChange(member, 'manager')} style={[styles.smallButton, { borderColor: colors.border }]}>
+                      <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>Promote to manager</Text>
+                    </Pressable>
+                  ) : null}
+                  {member.role === 'manager' && isCurrentUserPrimaryOwner ? (
+                    <Pressable onPress={() => confirmRoleChange(member, 'owner')} style={[styles.smallButton, { borderColor: colors.border }]}>
+                      <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>Promote to owner</Text>
+                    </Pressable>
+                  ) : null}
+                  {member.role === 'owner' && isCurrentUserPrimaryOwner ? (
+                    <Pressable onPress={() => confirmRoleChange(member, 'manager')} style={[styles.smallButton, { borderColor: colors.border }]}>
+                      <Text style={{ color: colors.text, fontSize: 11, fontWeight: '800' }}>Demote to manager</Text>
+                    </Pressable>
+                  ) : null}
+                  {member.role === 'manager' ? (
+                    <Pressable onPress={() => confirmRoleChange(member, 'viewer')} style={[styles.smallButton, { borderColor: colors.border }]}>
+                      <Text style={{ color: colors.text, fontSize: 11, fontWeight: '800' }}>Demote to viewer</Text>
+                    </Pressable>
+                  ) : null}
+                  {(member.role !== 'owner' || isCurrentUserPrimaryOwner) ? (
+                    <Pressable onPress={() => confirmRemove(member)} style={styles.removeButton}>
+                      <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '800' }}>Remove access</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
               ) : null}
             </View>
           );
