@@ -168,9 +168,6 @@ export default function WashDetailsScreen() {
   const [linkVehicleCustomer, setLinkVehicleCustomer] = useState(true);
   const [vehicleRegistration, setVehicleRegistration] = useState('');
   const [vehicleModel, setVehicleModel] = useState('');
-  const [vehicleCategory, setVehicleCategory] = useState('car');
-  const [newVehicleCategory, setNewVehicleCategory] = useState('');
-  const [addingVehicleCategory, setAddingVehicleCategory] = useState(false);
   const [vehicleError, setVehicleError] = useState<string | null>(null);
   const [editingCustomer, setEditingCustomer] = useState(false);
   const [customerEditorMode, setCustomerEditorMode] = useState<'edit' | 'existing' | 'new'>('edit');
@@ -407,8 +404,6 @@ export default function WashDetailsScreen() {
     if (!details) return;
     setVehicleRegistration(details.vehicle?.registration_number ?? '');
     setVehicleModel(details.vehicle?.make_model ?? '');
-    setVehicleCategory(details.vehicle?.vehicle_category ?? details.wash.vehicle_category ?? 'car');
-    setNewVehicleCategory('');
     setVehicleError(null);
     setVehicleEditorMode(details.vehicle ? 'edit' : 'new');
     setSelectedExistingVehicleId(null);
@@ -417,37 +412,6 @@ export default function WashDetailsScreen() {
     setEditingVehicle(true);
   };
 
-  const addVehicleCategory = async () => {
-    if (!workspaceId) return;
-    const categoryKey = newVehicleCategory.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-    if (!categoryKey) {
-      setVehicleError('Enter a category name.');
-      return;
-    }
-    if (['car', 'bike', 'other', ...Object.keys(categoryIcons)].includes(categoryKey)) {
-      setVehicleCategory(categoryKey);
-      setNewVehicleCategory('');
-      setVehicleError(null);
-      return;
-    }
-    setAddingVehicleCategory(true);
-    setVehicleError(null);
-    try {
-      const { error } = await supabase.from('workspace_vehicle_categories').insert({
-        workspace_id: workspaceId,
-        category_key: categoryKey,
-        icon_key: defaultVehicleIcon(categoryKey),
-      });
-      if (error) throw error;
-      await categoryIconsQuery.refetch();
-      setVehicleCategory(categoryKey);
-      setNewVehicleCategory('');
-    } catch (error) {
-      setVehicleError(error instanceof Error ? error.message : 'Could not add vehicle category.');
-    } finally {
-      setAddingVehicleCategory(false);
-    }
-  };
 
   const saveVehicleMutation = useMutation({
     mutationFn: async () => {
@@ -461,14 +425,12 @@ export default function WashDetailsScreen() {
         const selectedVehicle = (editVehiclesQuery.data ?? []).find(vehicle => vehicle.id === selectedExistingVehicleId);
         if (!selectedVehicle) throw new Error('The selected vehicle is no longer available. Refresh and try again.');
         vehicleId = selectedVehicle.id;
-        nextCategory = selectedVehicle.vehicle_category ?? nextCategory;
         if (linkVehicleCustomer && selectedVehicle.customer_id) linkedCustomerId = selectedVehicle.customer_id;
       } else if (vehicleEditorMode === 'edit' && details.vehicle?.id) {
         vehicleId = details.vehicle.id;
         const { error } = await supabase.from('vehicles').update({
           registration_number: vehicleRegistration.trim().toUpperCase() || null,
           make_model: vehicleModel.trim() || null,
-          vehicle_category: nextCategory,
         }).eq('id', vehicleId).eq('workspace_id', workspaceId);
         if (error) throw error;
       } else {
@@ -483,9 +445,8 @@ export default function WashDetailsScreen() {
         vehicleId = createdVehicle.id;
       }
 
-      const washUpdate: { vehicle_id: string | null; vehicle_category: string; customer_id?: string | null } = {
+      const washUpdate: { vehicle_id: string | null; customer_id?: string | null } = {
         vehicle_id: vehicleId,
-        vehicle_category: nextCategory,
       };
       if (vehicleEditorMode === 'existing' && linkVehicleCustomer && linkedCustomerId) washUpdate.customer_id = linkedCustomerId;
       const { error: washError } = await supabase.from('wash_records').update(washUpdate).eq('id', id).eq('workspace_id', workspaceId);
@@ -1155,7 +1116,7 @@ export default function WashDetailsScreen() {
             <Text style={[styles.exportTitle, { color: colors.text }]}>{vehicleEditorMode === 'existing' ? 'Select existing vehicle' : vehicleEditorMode === 'new' ? 'Add vehicle' : 'Edit vehicle'}</Text>
             <Text style={[styles.exportSubtitle, { color: colors.mutedText }]}>{details?.vehicle && vehicleEditorMode === 'edit' ? 'V-' + String(details.vehicle.vehicle_number).padStart(4, '0') : 'Link a saved vehicle or add a new one to this wash.'}</Text>
             <View style={styles.editChoiceRow}>
-              {([{value:'edit' as const,label:'Edit linked'},{value:'existing' as const,label:'Select existing'},{value:'new' as const,label:'Add new'}] as const).filter(option => option.value !== 'edit' || Boolean(details?.vehicle)).map(option => <Pressable key={option.value} onPress={() => { setVehicleEditorMode(option.value); setVehicleError(null); if (option.value === 'existing') { setSelectedExistingVehicleId(null); setExistingVehicleSearch(''); } if (option.value === 'new') { setVehicleRegistration(''); setVehicleModel(''); } if (option.value === 'edit' && details?.vehicle) { setVehicleRegistration(details.vehicle.registration_number ?? ''); setVehicleModel(details.vehicle.make_model ?? ''); setVehicleCategory(details.vehicle.vehicle_category ?? details.wash.vehicle_category ?? 'car'); } }}
+              {([{value:'edit' as const,label:'Edit linked'},{value:'existing' as const,label:'Select existing'},{value:'new' as const,label:'Add new'}] as const).filter(option => option.value !== 'edit' || Boolean(details?.vehicle)).map(option => <Pressable key={option.value} onPress={() => { setVehicleEditorMode(option.value); setVehicleError(null); if (option.value === 'existing') { setSelectedExistingVehicleId(null); setExistingVehicleSearch(''); } if (option.value === 'new') { setVehicleRegistration(''); setVehicleModel(''); } if (option.value === 'edit' && details?.vehicle) { setVehicleRegistration(details.vehicle.registration_number ?? ''); setVehicleModel(details.vehicle.make_model ?? ''); } }}
                 style={[styles.editChoice, { backgroundColor: vehicleEditorMode === option.value ? colors.primary : colors.background, borderColor: colors.border }]}>
                 <Text style={{ color: vehicleEditorMode === option.value ? colors.onPrimary : colors.text, fontWeight: '700' }}>{option.label}</Text>
               </Pressable>)}
@@ -1181,22 +1142,6 @@ export default function WashDetailsScreen() {
             <Text style={[styles.fieldLabel, { color: colors.text }]}>Make / model</Text>
             <TextInput value={vehicleModel} onChangeText={setVehicleModel} placeholder="e.g. Swift, Activa" placeholderTextColor={colors.mutedText}
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
-            <Text style={[styles.fieldLabel, { color: colors.text }]}>Vehicle category</Text>
-            <View style={styles.editChoiceRow}>
-              {[...new Set(['car', 'bike', 'other', ...Object.keys(categoryIcons), details?.vehicle?.vehicle_category ?? 'car'])].map(category => <Pressable key={category} onPress={() => setVehicleCategory(category)}
-                style={[styles.editChoice, { backgroundColor: vehicleCategory === category ? colors.primary : colors.background, borderColor: colors.border }]}>
-                <Text style={{ color: vehicleCategory === category ? colors.onPrimary : colors.text, fontWeight: '700' }}>{label(category)}</Text>
-              </Pressable>)}
-            </View>
-            <Text style={[styles.fieldLabel, { color: colors.text }]}>Add new category</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <TextInput value={newVehicleCategory} onChangeText={setNewVehicleCategory} placeholder="e.g. SUV, tractor, van" placeholderTextColor={colors.mutedText}
-                autoCapitalize="words" style={[styles.input, { flex: 1, color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]} />
-              <Pressable disabled={addingVehicleCategory || !newVehicleCategory.trim()} onPress={() => void addVehicleCategory()}
-                style={[styles.iconButton, { minWidth: 74, height: 42, paddingHorizontal: 12, backgroundColor: colors.primary, borderColor: colors.primary, opacity: addingVehicleCategory || !newVehicleCategory.trim() ? 0.5 : 1 }]}>
-                {addingVehicleCategory ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>Add</Text>}
-              </Pressable>
-            </View>
             </>}
             {vehicleError ? <Text style={{ color: colors.danger, fontSize: 12 }}>{vehicleError}</Text> : null}
             <Pressable disabled={saveVehicleMutation.isPending || (vehicleEditorMode === 'existing' && !selectedExistingVehicleId)} onPress={() => saveVehicleMutation.mutate()} style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: saveVehicleMutation.isPending ? 0.6 : 1 }]}>
