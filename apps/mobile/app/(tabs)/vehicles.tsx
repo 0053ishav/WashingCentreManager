@@ -356,20 +356,20 @@ export default function VehiclesScreen() {
               </View>
               <View style={styles.field}>
                 <Text style={[styles.label, { color: colors.text }]}>Vehicle category</Text>
-                <View style={styles.choices}>{(categoriesQuery.data ?? ['car', 'bike', 'other']).map(value => (
-                  <Pressable key={value} onPress={() => setCategory(value)} accessibilityRole="radio" accessibilityState={{ checked: category === value }} style={[styles.choice, { backgroundColor: category === value ? colors.primary : colors.background, borderColor: category === value ? colors.primary : colors.border }]}>
-                    <Text style={{ color: category === value ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '700' }}>{value.split('_').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ')}</Text>
-                  </Pressable>
-                ))}
-                {activeMembership?.role === 'owner' ? (
+                <View style={styles.choices}>
+                  {(categoriesQuery.data ?? ['car', 'bike', 'other']).map(value => (
+                    <Pressable key={value} onPress={() => setCategory(value)} accessibilityRole="radio" accessibilityState={{ checked: category === value }} style={[styles.choice, { backgroundColor: category === value ? colors.primary : colors.background, borderColor: category === value ? colors.primary : colors.border }]}>
+                      <Text style={{ color: category === value ? colors.onPrimary : colors.text, fontSize: 11, fontWeight: '700' }}>{value.split('_').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ')}</Text>
+                    </Pressable>
+                  ))}
+                  {activeMembership?.role === 'owner' ? (
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="Add vehicle category"
                       onPress={() => setShowAddCategoryForm(value => !value)}
                       style={[styles.addCategoryChoice, { backgroundColor: colors.background, borderColor: colors.border }]}
                     >
-                      <Text style={{ color: colors.primary, fontSize: 17, fontWeight: '800' }}>＋</Text>
-                      <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>Add category</Text>
+                      <Text style={{ color: colors.primary, fontSize: 17, fontWeight: '700' }}>＋</Text>
                     </Pressable>
                   ) : null}
                 </View>
@@ -479,11 +479,11 @@ const styles = StyleSheet.create({
   input: { minHeight: 48, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, fontSize: 15 },
   notesInput: { minHeight: 90, paddingTop: 12, textAlignVertical: 'top' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  addCategoryChoice: { minHeight: 38, borderWidth: 1, borderStyle: 'dashed', borderRadius: 9, paddingHorizontal: 11, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  addCategoryChoice: { width: 30, height: 30, borderWidth: 1, borderStyle: 'dashed', borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   addCategoryRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   categoryInput: { flex: 1, minHeight: 42, borderWidth: 1, borderRadius: 9, paddingHorizontal: 11, fontSize: 13 },
   addCategoryButton: { minWidth: 64, minHeight: 42, borderRadius: 9, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  choice: { minHeight: 38, borderWidth: 1, borderRadius: 9, paddingHorizontal: 11, paddingVertical: 8, justifyContent: 'center' },
+  choice: { minHeight: 30, borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5, justifyContent: 'center' },
   saveButton: { minHeight: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   dialogBackdrop: { flex: 1, backgroundColor: '#00000088', justifyContent: 'center', padding: 24 },
   dialog: { borderWidth: 1, borderRadius: 18, padding: 18, gap: 13 },
