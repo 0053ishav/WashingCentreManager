@@ -110,7 +110,7 @@ export default function WashRecycleBinScreen() {
     >
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back to wash history" onPress={() => router.back()} style={[styles.backButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={{ color: colors.text, fontSize: 23 }}>‹</Text>
+          <Text style={[styles.backIcon, { color: colors.text }]}>‹</Text>
         </Pressable>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[styles.title, { color: colors.text }]}>Recycle Bin</Text>
@@ -164,6 +164,7 @@ const styles = StyleSheet.create({
   container: { flexGrow: 1, padding: 16, gap: 12 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 11, marginBottom: 5 },
   backButton: { width: 40, height: 40, borderWidth: 1, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  backIcon: { fontSize: 32, lineHeight: 34, marginTop: -4 },
   title: { fontSize: 23, fontWeight: '800' },
   subtitle: { fontSize: 11, lineHeight: 16 },
   empty: { marginTop: 12, borderWidth: 1, borderStyle: 'dashed', borderRadius: 13, padding: 20, alignItems: 'center', gap: 9 },
