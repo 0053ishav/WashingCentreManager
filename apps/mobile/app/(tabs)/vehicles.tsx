@@ -124,12 +124,12 @@ export default function VehiclesScreen() {
   }
 
   const addCategory = async () => {
-    const categoryKey = newCategoryName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    const categoryKey = normalizeCategoryKey(newCategoryName);
     if (!categoryKey) {
       setDialog({ title: 'Enter a category name', message: 'Category name cannot be empty.' });
       return;
     }
-    if ((categoriesQuery.data?.values ?? []).some(value => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') === categoryKey)) {
+    if ((categoriesQuery.data?.values ?? []).some(value => normalizeCategoryKey(value) === categoryKey)) {
       setDialog({ title: 'Category already exists', message: 'Choose the existing category from the list.' });
       return;
     }
@@ -165,7 +165,7 @@ export default function VehiclesScreen() {
   async function saveCategoryChanges() {
     if (!workspaceId || !editingCategoryKey) return;
     const oldKey = editingCategoryKey;
-    const newKey = categoryEditorName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    const newKey = normalizeCategoryKey(categoryEditorName);
     if (!newKey) { setDialog({ title: 'Enter a category name', message: 'Category name cannot be empty.' }); return; }
     if (newKey !== oldKey && (categoriesQuery.data?.values ?? []).includes(newKey)) { setDialog({ title: 'Category already exists', message: 'Choose a different category name.' }); return; }
     setCategoryBusy(true);
@@ -202,8 +202,6 @@ export default function VehiclesScreen() {
       }
       setEditingCategoryKey(null);
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['vehicle-form-categories', workspaceId] }),
-        queryClient.invalidateQueries({ queryKey: workspaceVehicleCategoriesQueryKey(workspaceId) }),
         queryClient.invalidateQueries({ queryKey: workspaceVehicleCategoriesQueryKey(workspaceId) }),
         queryClient.invalidateQueries({ queryKey: ['vehicles', workspaceId] }),
         queryClient.invalidateQueries({ queryKey: ['wash-services', workspaceId] }),
@@ -235,9 +233,7 @@ export default function VehiclesScreen() {
         if (error) throw error;
         setDialog(null);
         await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ['vehicle-form-categories', workspaceId] }),
-          queryClient.invalidateQueries({ queryKey: ['workspace-vehicle-categories', workspaceId] }),
-          queryClient.invalidateQueries({ queryKey: ['workspace-vehicle-category-icons', workspaceId] }),
+          queryClient.invalidateQueries({ queryKey: workspaceVehicleCategoriesQueryKey(workspaceId) }),
         ]);
       },
     });
