@@ -6,7 +6,7 @@ This feature adds free-first customer follow-up workflows to Washing Centre Mana
 
 - A 7-day post-visit reminder after a completed wash.
 - A 30-day inactive-customer reminder after the latest completed wash.
-- A hourly Supabase Cron job that materializes due reminders.
+- An hourly Supabase Cron job that materializes due reminders.
 - Shared reminders for the workspace owner and manager.
 - WhatsApp click-to-chat and native SMS composer with pre-filled text.
 - Explicit contacted, snoozed and skipped actions.
@@ -23,7 +23,7 @@ The database processor uses the latest completed, non-deleted wash for each cust
 - post_visit: completed_at + 7 days
 - inactive: completed_at + 30 days
 
-A later completed wash cancels pending reminders tied to the previous wash. A unique constraint prevents duplicate reminders when the daily job runs more than once. The processor also seeds reminders for existing completed wash history when the migration is applied.
+A later completed wash cancels pending reminders tied to the previous wash. A unique constraint prevents duplicate reminders when the hourly job runs more than once. The processor also seeds reminders for existing completed wash history when the migration is applied.
 
 The scheduler runs hourly at minute 15, so a newly due reminder is normally materialized within about one hour. The schedule uses UTC and does not depend on the centre's local timezone.
 
@@ -88,7 +88,7 @@ The migration schedules the database job. It does not require a mobile service-r
 ### Lifecycle
 
 - Mark contacted stores timestamp, current Clerk user ID and channel.
-- Snooze stores a date three days ahead; the next daily job makes it due again.
+- Snooze stores a date three days ahead; the next hourly job makes it due again.
 - Skip moves the reminder to history.
 - Customer pause hides reminders and prevents new reminders from being generated.
 - Re-enable restores eligibility for future processor runs.
