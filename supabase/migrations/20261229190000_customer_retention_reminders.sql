@@ -213,6 +213,20 @@ declare
   v_created integer := 0;
   v_inserted integer := 0;
 begin
+  -- A wash that is reopened or moved to the recycle bin is no longer eligible.
+  update public.customer_reminders r
+     set status = 'cancelled', updated_at = now()
+   where r.status in ('scheduled', 'due', 'snoozed')
+     and not exists (
+       select 1
+       from public.wash_records wr
+       where wr.id = r.wash_record_id
+         and wr.workspace_id = r.workspace_id
+         and wr.status = 'completed'
+         and wr.completed_at is not null
+         and wr.deleted_at is null
+     );
+
   -- A newer completed visit invalidates outstanding reminders from an older visit.
   with latest_visits as (
     select distinct on (coalesce(wr.customer_id, v.customer_id))
@@ -296,6 +310,7 @@ end;
 $$;
 
 revoke all on function public.process_customer_reminders() from public, anon, authenticated;
+revoke all on function public.log_customer_reminder_event() from public, anon, authenticated;
 
 -- Seed reminders for existing completed washes immediately; the scheduled job maintains them afterwards.
 select public.process_customer_reminders();
