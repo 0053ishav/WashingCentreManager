@@ -207,7 +207,6 @@ export default function RemindersScreen() {
             <Text style={{ color: colors.text, fontSize: 25 }}>‹</Text>
           </Pressable>
           <View style={{ flex: 1, gap: 3 }}>
-            <View style={{ flex: 1, gap: 3 }}>
             <Text style={[styles.title, { color: colors.text }]}>Customer reminders</Text>
             <Text style={[styles.subtitle, { color: colors.mutedText }]}>Follow up and bring customers back.</Text>
           </View>
