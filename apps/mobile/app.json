@@ -2,7 +2,7 @@
   "expo": {
     "name": "mobile",
     "slug": "mobile",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "mobile",
@@ -26,12 +26,6 @@
       "expo-router",
       "expo-secure-store",
       "expo-sharing",
-      [
-        "expo-contacts",
-        {
-          "contactsPermission": "Allow Washing Centre Manager to access contacts so you can add a customer from your phone contacts."
-        }
-      ],
       "@clerk/expo",
       [
         "@clerk/expo-native-components",

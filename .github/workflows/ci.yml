@@ -57,7 +57,8 @@ jobs:
       - name: Set up Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          # Pin the CLI so CI does not depend on GitHub API rate-limited latest-release lookup.
+          version: 2.67.1
 
       - name: Start local Supabase stack
         run: supabase start

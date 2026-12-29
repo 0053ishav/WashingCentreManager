@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAppTheme } from '@/theme';
@@ -38,6 +38,7 @@ export default function AboutScreen() {
   const showSupport = params.section === 'support';
   const privacyPolicyUrl = process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL?.trim();
   const termsOfServiceUrl = process.env.EXPO_PUBLIC_TERMS_OF_SERVICE_URL?.trim();
+  const appWebsiteUrl = process.env.EXPO_PUBLIC_APP_WEBSITE_URL?.trim();
   const isWebUrl = (value?: string) => Boolean(value && /^https?:\/\//i.test(value));
 
   return (
@@ -73,7 +74,12 @@ export default function AboutScreen() {
           <>
             <View style={[styles.brandCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <View style={[styles.brandIcon, { backgroundColor: colors.primary }]}>
-                <Text style={{ fontSize: 27 }}>🚿</Text>
+                <Image
+                  accessibilityLabel="Washing Centre Manager app icon"
+                  source={require('../assets/images/icon.png')}
+                  resizeMode="contain"
+                  style={styles.appIcon}
+                />
               </View>
               <Text style={[styles.brandTitle, { color: colors.text }]}>Washing Centre Manager</Text>
               <Text style={[styles.body, { color: colors.mutedText }]}>Simple tools to manage daily wash operations, customers, and collections.</Text>
@@ -101,6 +107,12 @@ export default function AboutScreen() {
                 url={isWebUrl(termsOfServiceUrl) ? termsOfServiceUrl : undefined}
                 colors={colors}
               />
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              <LegalLink
+                label="Washing Centre Manager website"
+                url={isWebUrl(appWebsiteUrl) ? appWebsiteUrl : undefined}
+                colors={colors}
+              />
             </View>
           </>
         )}
@@ -122,6 +134,7 @@ const styles = StyleSheet.create({
   divider: { height: StyleSheet.hairlineWidth, marginTop: 14 },
   brandCard: { borderWidth: 1, borderRadius: 12, padding: 16, alignItems: 'center', gap: 9, marginTop: 8 },
   brandIcon: { width: 58, height: 58, borderRadius: 17, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  appIcon: { width: 58, height: 58, borderRadius: 14 },
   brandTitle: { fontSize: 19, fontWeight: '900' },
   versionRow: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   version: { fontSize: 13, fontWeight: '800' },

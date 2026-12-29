@@ -1,5 +1,6 @@
 import { useAuth, useUser } from '@clerk/expo';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import * as SecureStore from 'expo-secure-store';
 import {
   createContext,
   useCallback,
@@ -53,12 +54,17 @@ type WorkspaceContextValue = {
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
+function workspaceSelectionKey(userId: string) {
+  return `wcm.activeWorkspace.${userId}`;
+}
+
 export function WorkspaceProvider({ children }: PropsWithChildren) {
   const { isLoaded, isSignedIn, userId } = useAuth({ treatPendingAsSignedOut: false });
   const { user, isLoaded: isUserLoaded } = useUser();
   const supabase = useSupabase();
   const queryClient = useQueryClient();
   const [activeWorkspaceId, setActiveWorkspaceIdState] = useState<string | null>(null);
+  const [selectionReadyForUserId, setSelectionReadyForUserId] = useState<string | null>(null);
   const previousMembershipIds = useRef<Set<string> | null>(null);
   const previousUserId = useRef<string | null>(null);
 
@@ -70,13 +76,15 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
       previousMembershipIds.current = null;
       previousUserId.current = null;
       setActiveWorkspaceIdState(null);
+      setSelectionReadyForUserId(null);
       return;
     }
 
-    if (previousUserId.current && previousUserId.current !== userId) {
+    if (previousUserId.current !== userId) {
       queryClient.clear();
       previousMembershipIds.current = null;
       setActiveWorkspaceIdState(null);
+      setSelectionReadyForUserId(null);
     }
 
     previousUserId.current = userId;
@@ -158,6 +166,48 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
     },
   });
 
+  useEffect(() => {
+    if (!userId || !isSignedIn || !membershipsQuery.isSuccess) return;
+    if (selectionReadyForUserId === userId) return;
+
+    let cancelled = false;
+
+    const restoreSelection = async () => {
+      let savedWorkspaceId: string | null = null;
+
+      try {
+        savedWorkspaceId = await SecureStore.getItemAsync(workspaceSelectionKey(userId));
+      } catch (error) {
+        console.warn('Could not restore the saved workspace selection:', error);
+      }
+
+      if (cancelled) return;
+
+      const memberships = membershipsQuery.data ?? [];
+      const savedMembership = memberships.find(
+        (membership) => membership.workspace_id === savedWorkspaceId,
+      );
+      const nextWorkspaceId = savedMembership?.workspace_id ?? memberships[0]?.workspace_id ?? null;
+
+      setActiveWorkspaceIdState(nextWorkspaceId);
+      setSelectionReadyForUserId(userId);
+
+      if (nextWorkspaceId && nextWorkspaceId !== savedWorkspaceId) {
+        try {
+          await SecureStore.setItemAsync(workspaceSelectionKey(userId), nextWorkspaceId);
+        } catch (error) {
+          console.warn('Could not save the default workspace selection:', error);
+        }
+      }
+    };
+
+    void restoreSelection();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isSignedIn, membershipsQuery.data, membershipsQuery.isSuccess, selectionReadyForUserId, userId]);
+
   const createWorkspaceMutation = useMutation({
     mutationFn: async ({ name, currency }: CreateWorkspaceInput) => {
       const { data, error } = await supabase.rpc('create_workspace', {
@@ -171,15 +221,23 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
       return data as string;
     },
     onSuccess: async (workspaceId) => {
-      setActiveWorkspaceIdState(workspaceId);
       await queryClient.invalidateQueries({
         queryKey: ['workspace-memberships', userId],
       });
+      // Select only after the refreshed membership list contains the new workspace.
+      setActiveWorkspaceIdState(workspaceId);
+      if (userId) {
+        try {
+          await SecureStore.setItemAsync(workspaceSelectionKey(userId), workspaceId);
+        } catch (error) {
+          console.warn('Could not save the newly created workspace selection:', error);
+        }
+      }
     },
   });
 
   useEffect(() => {
-    if (!membershipsQuery.isSuccess) return;
+    if (!membershipsQuery.isSuccess || selectionReadyForUserId !== userId) return;
 
     const nextMembershipIds = new Set(
       (membershipsQuery.data ?? []).map((membership) => membership.workspace_id),
@@ -201,14 +259,16 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
 
     previousMembershipIds.current = nextMembershipIds;
 
-    if (membershipsQuery.data?.length) {
-      if (!membershipsQuery.data.some((item) => item.workspace_id === activeWorkspaceId)) {
-        setActiveWorkspaceIdState(membershipsQuery.data[0].workspace_id);
+    if (!nextMembershipIds.has(activeWorkspaceId ?? '')) {
+      const fallbackWorkspaceId = membershipsQuery.data?.[0]?.workspace_id ?? null;
+      setActiveWorkspaceIdState(fallbackWorkspaceId);
+      if (userId && fallbackWorkspaceId) {
+        void SecureStore.setItemAsync(workspaceSelectionKey(userId), fallbackWorkspaceId).catch((error) => {
+          console.warn('Could not update the saved workspace selection:', error);
+        });
       }
-    } else {
-      setActiveWorkspaceIdState(null);
     }
-  }, [activeWorkspaceId, membershipsQuery.data, membershipsQuery.isSuccess, queryClient]);
+  }, [activeWorkspaceId, membershipsQuery.data, membershipsQuery.isSuccess, queryClient, selectionReadyForUserId, userId]);
 
   const refresh = useCallback(async () => {
     await membershipsQuery.refetch();
@@ -221,13 +281,22 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
   );
 
   const setActiveWorkspaceId = useCallback((workspaceId: string) => {
+    if (!userId || !membershipsQuery.data?.some((membership) => membership.workspace_id === workspaceId)) {
+      return;
+    }
+
     setActiveWorkspaceIdState(workspaceId);
-  }, []);
+    void SecureStore.setItemAsync(workspaceSelectionKey(userId), workspaceId).catch((error) => {
+      console.warn('Could not save the selected workspace:', error);
+    });
+  }, [membershipsQuery.data, userId]);
 
   const memberships = membershipsQuery.data ?? [];
   const activeMembership =
     memberships.find((item) => item.workspace_id === activeWorkspaceId) ?? memberships[0] ?? null;
-  const isLoading = !isLoaded || (Boolean(isSignedIn) && membershipsQuery.isPending);
+  const isLoading =
+    !isLoaded ||
+    (Boolean(isSignedIn) && (membershipsQuery.isPending || selectionReadyForUserId !== userId));
   const error = membershipsQuery.error instanceof Error ? membershipsQuery.error.message : null;
 
   const value = useMemo<WorkspaceContextValue>(

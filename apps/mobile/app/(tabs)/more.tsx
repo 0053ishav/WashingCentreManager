@@ -100,10 +100,17 @@ export default function MoreScreen() {
           />
           <View style={[styles.separator, { backgroundColor: colors.border }]} />
           <MoreRow
+            icon="🔔"
+            title="Customer reminders"
+            description="7-day revisit and 30-day inactive follow-ups"
+            onPress={() => router.push('/reminders')}
+          />
+          <View style={[styles.separator, { backgroundColor: colors.border }]} />
+          <MoreRow
             icon="🔀"
             title="Switch workspace"
             description="Choose another workspace"
-            onPress={() => router.push('/(tabs)/workspace')}
+            onPress={() => router.push('/workspace')}
           />
 
           {activeMembership?.role === 'owner' ? (
@@ -125,7 +132,7 @@ export default function MoreScreen() {
             icon="🎨"
             title="Appearance"
             description="System, light and dark theme"
-            onPress={() => router.push('/(tabs)/settings')}
+            onPress={() => router.push('/appearance')}
           />
         </View>
 
@@ -144,6 +151,7 @@ export default function MoreScreen() {
             description="App information and version"
             onPress={() => router.push('/about')}
           />
+
         </View>
 
         <Pressable

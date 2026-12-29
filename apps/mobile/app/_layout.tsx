@@ -20,7 +20,7 @@ import * as SecureStore from 'expo-secure-store';
 import 'react-native-reanimated';
 
 import { AppThemeProvider, useAppTheme } from '@/theme';
-import { SupabaseProvider } from '@/providers/supabase-provider';
+import { SupabaseProvider, useSupabase } from '@/providers/supabase-provider';
 import { WorkspaceProvider, useWorkspace } from '@/providers/workspace-provider';
 import { PendingInvitationProvider, usePendingInvitation } from '@/providers/pending-invitation-provider';
 import { AppAlert, type AppAlertConfig } from '@/components/AppAlert';
@@ -93,19 +93,21 @@ export default function RootLayout() {
 function RootLayoutNav() {
   const { colorScheme, colors, isReady } = useAppTheme();
   const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
-  const { isLoading: workspaceLoading, memberships, error: workspaceError, refresh: refreshMemberships } = useWorkspace();
+  const { isLoading: workspaceLoading, memberships, activeMembership, error: workspaceError, refresh: refreshMemberships } = useWorkspace();
+  const supabase = useSupabase();
   const { token: pendingInviteToken, isReady: pendingInviteReady, setToken: setPendingInviteToken } = usePendingInvitation();
   const routeParams = useLocalSearchParams<{ token?: string }>();
   const segments = useSegments();
   const router = useRouter();
   const firstSegment = segments[0] as string | undefined;
   const [updateAlert, setUpdateAlert] = useState<AppAlertConfig | null>(null);
+  const [reminderAlert, setReminderAlert] = useState<AppAlertConfig | null>(null);
+  const reminderCheckInFlight = useRef(false);
   const updateCheckInFlight = useRef(false);
 
   useEffect(() => {
-    if (__DEV__) return;
-
     const checkForPlayUpdate = async () => {
+      if (__DEV__) return;
       if (updateCheckInFlight.current) return;
       updateCheckInFlight.current = true;
 
@@ -160,12 +162,59 @@ function RootLayoutNav() {
       }
     };
 
+    const checkForCustomerReminders = async () => {
+      const workspaceId = activeMembership?.workspace_id;
+      if (!workspaceId || reminderCheckInFlight.current) return;
+      reminderCheckInFlight.current = true;
+      try {
+        const localNow = new Date();
+        const today = [localNow.getFullYear(), String(localNow.getMonth() + 1).padStart(2, '0'), String(localNow.getDate()).padStart(2, '0')].join('-');
+        const key = `wcm.reminderAlert.${workspaceId}.${today}`;
+        if (await SecureStore.getItemAsync(key)) return;
+        const { data: dueRows, error } = await supabase
+          .from('customer_reminders')
+          .select('customer_id')
+          .eq('workspace_id', workspaceId)
+          .eq('status', 'due');
+        if (error) throw error;
+        const customerIds = [...new Set((dueRows ?? []).map((row) => row.customer_id))];
+        if (!customerIds.length) return;
+        const [customersResult, preferencesResult] = await Promise.all([
+          supabase.from('customers').select('id').eq('workspace_id', workspaceId).in('id', customerIds).is('archived_at', null),
+          supabase.from('customer_reminder_preferences').select('customer_id, reminders_enabled, opted_out_at').eq('workspace_id', workspaceId).in('customer_id', customerIds),
+        ]);
+        if (customersResult.error) throw customersResult.error;
+        if (preferencesResult.error) throw preferencesResult.error;
+        const paused = new Set((preferencesResult.data ?? []).filter((item) => !item.reminders_enabled || item.opted_out_at).map((item) => item.customer_id));
+        const activeCustomerIds = new Set((customersResult.data ?? []).map((item) => item.id));
+        const count = customerIds.filter((id) => activeCustomerIds.has(id) && !paused.has(id)).length;
+        if (count > 0) {
+          await SecureStore.setItemAsync(key, 'shown');
+          setReminderAlert({
+            title: `${count} customer follow-up${count === 1 ? '' : 's'} due`,
+            message: 'Your customer revisit reminders are ready. Follow up to encourage their next visit.',
+            variant: 'info',
+            buttons: [
+              { text: 'Later', style: 'cancel' },
+              { text: 'View reminders', onPress: () => router.push('/reminders') },
+            ],
+          });
+        }
+      } catch (error) {
+        console.warn('Customer reminder check failed:', error);
+      } finally {
+        reminderCheckInFlight.current = false;
+      }
+    };
+
     void checkForPlayUpdate();
+    void checkForCustomerReminders();
 
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
 
       void checkForPlayUpdate();
+      void checkForCustomerReminders();
 
       // Revalidate access before refreshing workspace-scoped data.
       void (async () => {
@@ -179,7 +228,7 @@ function RootLayoutNav() {
     });
 
     return () => subscription.remove();
-  }, [queryClient, refreshMemberships]);
+  }, [activeMembership?.workspace_id, queryClient, refreshMemberships, router, supabase]);
 
   useEffect(() => {
     if (firstSegment === 'invite' && typeof routeParams.token === 'string' && routeParams.token) {
@@ -274,6 +323,7 @@ function RootLayoutNav() {
     <RouterThemeProvider value={routerTheme}>
       <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
       <AppAlert alert={updateAlert} onDismiss={() => setUpdateAlert(null)} />
+      <AppAlert alert={reminderAlert} onDismiss={() => setReminderAlert(null)} />
       <Stack
         screenOptions={{
           headerShown: false,

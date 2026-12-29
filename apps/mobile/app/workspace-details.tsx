@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
 import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
+import { AppAlert, type AppAlertConfig } from '@/components/AppAlert';
 
 export default function WorkspaceDetailsScreen() {
   const router = useRouter();
@@ -13,6 +14,7 @@ export default function WorkspaceDetailsScreen() {
   const { activeMembership, refresh } = useWorkspace();
   const { colors } = useAppTheme();
   const [name, setName] = useState(activeMembership?.workspace.name ?? '');
+  const [alert, setAlert] = useState<AppAlertConfig | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -30,33 +32,30 @@ export default function WorkspaceDetailsScreen() {
 
   const save = async () => {
     const nextName = name.trim();
+
     if (!workspace || !isOwner || isSaving) return;
     if (!nextName || nextName.length > 120) {
-      Alert.alert('Check workspace name', 'Enter a name between 1 and 120 characters.');
+      setAlert({ title: 'Check workspace name', message: 'Enter a name between 1 and 120 characters.', variant: 'warning' });
       return;
     }
-    if (nextName === workspace.name) {
-      router.back();
-      return;
-    }
+    if (nextName === workspace.name) return;
 
     setIsSaving(true);
     const { data, error } = await supabase
       .from('workspaces')
-      .update({ name: nextName })
+      .update({ name: nextName, updated_at: new Date().toISOString() })
       .eq('id', workspace.id)
       .select('id')
       .maybeSingle();
     setIsSaving(false);
 
     if (error || !data) {
-      Alert.alert('Could not save changes', error?.message ?? 'You do not have permission to edit this workspace.');
+      setAlert({ title: 'Could not save changes', message: error?.message ?? 'You do not have permission to edit this workspace.', variant: 'error' });
       return;
     }
 
     await refresh();
-    Alert.alert('Workspace updated', 'The workspace name has been saved.');
-    router.back();
+    setAlert({ title: 'Workspace updated', message: 'Your workspace name has been saved.', variant: 'success' });
   };
 
   if (!workspace) {
@@ -151,6 +150,7 @@ export default function WorkspaceDetailsScreen() {
           </Pressable>
         ) : null}
       </ScrollView>
+      <AppAlert alert={alert} onDismiss={() => setAlert(null)} />
     </SafeAreaView>
   );
 }
