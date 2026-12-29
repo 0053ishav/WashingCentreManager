@@ -1,7 +1,7 @@
 import { useClerk, useUser } from '@clerk/expo';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppAlert, type AppAlertConfig } from '@/components/AppAlert';
@@ -39,6 +39,8 @@ export default function MoreScreen() {
   const { activeMembership } = useWorkspace();
   const { colors } = useAppTheme();
   const [alert, setAlert] = useState<AppAlertConfig | null>(null);
+  const appWebsiteUrl = process.env.EXPO_PUBLIC_APP_WEBSITE_URL?.trim();
+  const hasValidAppWebsiteUrl = Boolean(appWebsiteUrl && /^https?:\\/\\//i.test(appWebsiteUrl));
 
   const displayName = user?.fullName?.trim() || user?.firstName?.trim() || 'Account';
   const email = user?.primaryEmailAddress?.emailAddress || 'No email address';
@@ -151,6 +153,17 @@ export default function MoreScreen() {
             description="App information and version"
             onPress={() => router.push('/about')}
           />
+          {hasValidAppWebsiteUrl ? (
+            <>
+              <View style={[styles.separator, { backgroundColor: colors.border }]} />
+              <MoreRow
+                icon="🌐"
+                title="Washing Centre Manager website"
+                description="Visit wash.ishav.space"
+                onPress={() => void Linking.openURL(appWebsiteUrl!)}
+              />
+            </>
+          ) : null}
         </View>
 
         <Pressable
