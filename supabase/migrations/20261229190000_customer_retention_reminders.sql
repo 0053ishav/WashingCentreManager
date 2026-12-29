@@ -85,12 +85,12 @@ begin
   if tg_op = 'INSERT' then
     v_event_type := 'created';
   elsif old.status is distinct from new.status then
-    v_event_type := case new.status
-      when 'contacted' then 'contacted'
-      when 'snoozed' then 'snoozed'
-      when 'skipped' then 'skipped'
-      when 'cancelled' then 'cancelled'
-      when 'due' when old.status = 'snoozed' then 'reopened'
+    v_event_type := case
+      when new.status = 'contacted' then 'contacted'
+      when new.status = 'snoozed' then 'snoozed'
+      when new.status = 'skipped' then 'skipped'
+      when new.status = 'cancelled' then 'cancelled'
+      when new.status = 'due' and old.status = 'snoozed' then 'reopened'
       else null
     end;
   else
