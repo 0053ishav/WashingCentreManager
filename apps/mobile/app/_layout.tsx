@@ -25,6 +25,7 @@ import { WorkspaceProvider, useWorkspace } from '@/providers/workspace-provider'
 import { PendingInvitationProvider, usePendingInvitation } from '@/providers/pending-invitation-provider';
 import { AppAlert, type AppAlertConfig } from '@/components/AppAlert';
 import PlayUpdates from '@/modules/play-updates/src';
+import { useSupabase } from '@/providers/supabase-provider';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -93,13 +94,16 @@ export default function RootLayout() {
 function RootLayoutNav() {
   const { colorScheme, colors, isReady } = useAppTheme();
   const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
-  const { isLoading: workspaceLoading, memberships, error: workspaceError, refresh: refreshMemberships } = useWorkspace();
+  const { isLoading: workspaceLoading, memberships, activeMembership, error: workspaceError, refresh: refreshMemberships } = useWorkspace();
+  const supabase = useSupabase();
   const { token: pendingInviteToken, isReady: pendingInviteReady, setToken: setPendingInviteToken } = usePendingInvitation();
   const routeParams = useLocalSearchParams<{ token?: string }>();
   const segments = useSegments();
   const router = useRouter();
   const firstSegment = segments[0] as string | undefined;
   const [updateAlert, setUpdateAlert] = useState<AppAlertConfig | null>(null);
+  const [reminderAlert, setReminderAlert] = useState<AppAlertConfig | null>(null);
+  const reminderCheckInFlight = useRef(false);
   const updateCheckInFlight = useRef(false);
 
   useEffect(() => {
@@ -160,7 +164,41 @@ function RootLayoutNav() {
       }
     };
 
+    const checkForCustomerReminders = async () => {
+      const workspaceId = activeMembership?.workspace_id;
+      if (!workspaceId || reminderCheckInFlight.current) return;
+      reminderCheckInFlight.current = true;
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        const key = `wcm.reminderAlert.${workspaceId}.${today}`;
+        if (await SecureStore.getItemAsync(key)) return;
+        const { count, error } = await supabase
+          .from('customer_reminders')
+          .select('id', { count: 'exact', head: true })
+          .eq('workspace_id', workspaceId)
+          .eq('status', 'due');
+        if (error) throw error;
+        if (count && count > 0) {
+          await SecureStore.setItemAsync(key, 'shown');
+          setReminderAlert({
+            title: `${count} customer follow-up${count === 1 ? '' : 's'} due`,
+            message: 'Your customer revisit reminders are ready. Follow up to encourage their next visit.',
+            variant: 'info',
+            buttons: [
+              { text: 'Later', style: 'cancel' },
+              { text: 'View reminders', onPress: () => router.push('/reminders') },
+            ],
+          });
+        }
+      } catch (error) {
+        console.warn('Customer reminder check failed:', error);
+      } finally {
+        reminderCheckInFlight.current = false;
+      }
+    };
+
     void checkForPlayUpdate();
+    void checkForCustomerReminders();
 
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
@@ -179,7 +217,7 @@ function RootLayoutNav() {
     });
 
     return () => subscription.remove();
-  }, [queryClient, refreshMemberships]);
+  }, [activeMembership?.workspace_id, queryClient, refreshMemberships, router, supabase]);
 
   useEffect(() => {
     if (firstSegment === 'invite' && typeof routeParams.token === 'string' && routeParams.token) {
@@ -274,6 +312,7 @@ function RootLayoutNav() {
     <RouterThemeProvider value={routerTheme}>
       <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
       <AppAlert alert={updateAlert} onDismiss={() => setUpdateAlert(null)} />
+      <AppAlert alert={reminderAlert} onDismiss={() => setReminderAlert(null)} />
       <Stack
         screenOptions={{
           headerShown: false,
