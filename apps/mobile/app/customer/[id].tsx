@@ -6,7 +6,7 @@ import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
 
-export default function CustomerHistoryScreen() {
+function formatVisitDate(value: string) {\n  return new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });\n}\n\nexport default function CustomerHistoryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const supabase = useSupabase();
@@ -46,6 +46,19 @@ export default function CustomerHistoryScreen() {
     },
   });
 
+  const remindersQuery = useQuery({
+    queryKey: ['customer-reminders-profile', workspaceId, id],
+    enabled: Boolean(workspaceId && id),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('customer_reminders')
+        .select('id, reminder_type, scheduled_at, status, contacted_at')
+        .eq('workspace_id', workspaceId!).eq('customer_id', id!)
+        .neq('status', 'cancelled').order('scheduled_at', { ascending: false }).limit(10);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
   return <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
     <ScrollView contentContainerStyle={styles.container}
       refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isPending} onRefresh={() => void query.refetch()}
@@ -62,6 +75,30 @@ export default function CustomerHistoryScreen() {
           <Text style={[styles.name,{color:colors.text}]}>{query.data.customer?.name ?? 'Customer not found'}</Text>
           <Text style={[styles.sub,{color:colors.mutedText}]}>{query.data.customer?.phone || 'No phone number'}</Text>
           <Text style={[styles.sub,{color:colors.mutedText}]}>{query.data.vehicles.length} saved vehicles · {query.data.washes.length} visits</Text>
+        </View>
+        <View style={[styles.card,{backgroundColor:colors.surface,borderColor:colors.border}]}>
+          <Text style={[styles.section,{color:colors.text, marginTop:0}]}>Customer retention</Text>
+          <Text style={[styles.sub,{color:colors.mutedText}]}>
+            {(() => {
+              const lastVisit = query.data.washes.find(w => w.status === 'completed');
+              if (!lastVisit) return 'No completed wash recorded yet.';
+              const days = Math.max(0, Math.floor((Date.now() - new Date(lastVisit.created_at).getTime()) / 86400000));
+              return `Last completed visit: ${days === 0 ? 'today' : `${days} days ago`} · ${formatVisitDate(lastVisit.created_at)}`;
+            })()}
+          </Text>
+          <Text style={[styles.sub,{color:colors.mutedText}]}>
+            {query.data.washes.filter(w => w.status === 'completed').length} completed visits · {remindersQuery.data?.filter(r => ['scheduled','due','snoozed'].includes(r.status)).length ?? 0} active reminders
+          </Text>
+          {remindersQuery.isError ? <Text style={{color:colors.danger,fontSize:11}}>Reminder history is temporarily unavailable.</Text> : null}
+          {(remindersQuery.data ?? []).slice(0,3).map(reminder => (
+            <View key={reminder.id} style={{flexDirection:'row',justifyContent:'space-between',gap:8}}>
+              <Text style={[styles.sub,{color:colors.text}]}>{reminder.reminder_type === 'post_visit' ? '7-day revisit' : '30-day inactive'}</Text>
+              <Text style={[styles.sub,{color:colors.mutedText}]}>{reminder.status.replace('_',' ')} · {formatVisitDate(reminder.scheduled_at)}</Text>
+            </View>
+          ))}
+          <Pressable onPress={() => router.push('/reminders')} style={{paddingTop:5}}>
+            <Text style={{color:colors.primary,fontSize:12,fontWeight:'800'}}>Open reminders ›</Text>
+          </Pressable>
         </View>
         <Text style={[styles.section,{color:colors.text}]}>Vehicles</Text>
         {!query.data.vehicles.length ? <Text style={[styles.sub,{color:colors.mutedText}]}>No vehicles linked to this customer.</Text> : null}
