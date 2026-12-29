@@ -206,13 +206,22 @@ export default function RemindersScreen() {
     }
     setSavingTemplates(true);
     try {
-      const { error } = await supabase.from('customer_reminder_templates').upsert({
-        workspace_id: workspaceId,
+      const templateValues = {
         post_visit_message: postVisitDraft.trim(),
         inactive_message: inactiveDraft.trim(),
         updated_at: new Date().toISOString(),
-      }, { onConflict: 'workspace_id' });
-      if (error) throw error;
+      };
+      // Avoid PostgREST upsert: it requires table-level UPDATE permission even
+      // when the database only grants UPDATE on the editable message columns.
+      const saveResult = savedTemplates
+        ? await supabase
+            .from('customer_reminder_templates')
+            .update(templateValues)
+            .eq('workspace_id', workspaceId)
+        : await supabase
+            .from('customer_reminder_templates')
+            .insert({ workspace_id: workspaceId, ...templateValues });
+      if (saveResult.error) throw saveResult.error;
       await queryClient.invalidateQueries({ queryKey: ['customer-reminders', workspaceId] });
       setTemplatesVisible(false);
       setAppAlert({ title: 'Saved', message: 'Your reminder messages will now be used for this workspace.', variant: 'success' });
