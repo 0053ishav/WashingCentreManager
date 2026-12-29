@@ -50,10 +50,10 @@ type ReminderTemplates = { post_visit_message: string; inactive_message: string 
 function messageFor(template: string, name: string, businessName: string) {
   const configuredWebsite = process.env.EXPO_PUBLIC_WEBSITE_URL?.trim();
   const websiteUrl = configuredWebsite && (configuredWebsite.toLowerCase().startsWith('https://') || configuredWebsite.toLowerCase().startsWith('http://'))
-    ? '\\n\\nExplore our services: ' + configuredWebsite
+    ? '\n\nExplore our services: ' + configuredWebsite
     : '';
-  return ('Hello ' + name + ' 👋\\n\\n' + template.trim() + '\\n\\nWarm regards,\\n' + businessName + websiteUrl)
-    .replace(/\\n{3,}/g, '\\n\\n')
+  return ('Hello ' + name + ' 👋\n\n' + template.trim() + '\n\nWarm regards,\n' + businessName + websiteUrl)
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
