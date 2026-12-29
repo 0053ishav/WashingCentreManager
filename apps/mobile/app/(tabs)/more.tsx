@@ -100,6 +100,13 @@ export default function MoreScreen() {
           />
           <View style={[styles.separator, { backgroundColor: colors.border }]} />
           <MoreRow
+            icon="🔔"
+            title="Customer reminders"
+            description="7-day revisit and 30-day inactive follow-ups"
+            onPress={() => router.push('/reminders')}
+          />
+          <View style={[styles.separator, { backgroundColor: colors.border }]} />
+          <MoreRow
             icon="🔀"
             title="Switch workspace"
             description="Choose another workspace"
