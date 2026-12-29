@@ -45,28 +45,17 @@ function formatDate(value: string) {
 function messageFor(name: string, businessName: string, days: number) {
   const configuredWebsite = process.env.EXPO_PUBLIC_WEBSITE_URL?.trim();
   const websiteLine = configuredWebsite && /^https?:\\/\\//i.test(configuredWebsite)
-    ? `\\n\\nExplore our services: ${configuredWebsite}`
+    ? '\n\nExplore our services: ' + configuredWebsite
     : '';
-
+  const greeting = 'Hello ' + name + ' 👋';
   if (days <= 7) {
-    return `Hello ${name} 👋
-
-Thank you for visiting ${businessName} for your vehicle wash!
-
-It's been about a week, and we'd be happy to make your vehicle shine again. Whenever your vehicle needs a refresh, drop by — we'd love to serve you.
-
-See you soon!
-${businessName}${websiteLine}`;
+    return greeting + '\n\nThank you for visiting ' + businessName + ' for your vehicle wash!' +
+      '\n\nIt has been about a week, and we would be happy to make your vehicle shine again. Whenever your vehicle needs a refresh, drop by — we would love to serve you.' +
+      '\n\nSee you soon!\n' + businessName + websiteLine;
   }
-
-  return `Hello ${name} 👋
-
-We hope you're doing well. It's been a little while since your last visit to ${businessName}, and we'd love to welcome you back.
-
-Bring your vehicle in whenever you're ready for a fresh, clean look. We're looking forward to seeing you again!
-
-Warm regards,
-${businessName}${websiteLine}`;
+  return greeting + '\n\nWe hope you are doing well. It has been a little while since your last visit to ' + businessName + ', and we would love to welcome you back.' +
+    '\n\nBring your vehicle in whenever you are ready for a fresh, clean look. We are looking forward to seeing you again!' +
+    '\n\nWarm regards,\n' + businessName + websiteLine;
 }
 
 export default function RemindersScreen() {
