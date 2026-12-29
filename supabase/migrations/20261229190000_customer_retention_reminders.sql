@@ -87,14 +87,14 @@ create policy "Workspace members manage customer reminder preferences"
     public.wcm_has_workspace_access(workspace_id)
     and exists (
       select 1 from public.customers c
-      where c.id = customer_id and c.workspace_id = workspace_id
+      where c.id = customer_id and c.workspace_id = customer_reminder_preferences.workspace_id
     )
   )
   with check (
     public.wcm_has_workspace_access(workspace_id)
     and exists (
       select 1 from public.customers c
-      where c.id = customer_id and c.workspace_id = workspace_id
+      where c.id = customer_id and c.workspace_id = customer_reminder_preferences.workspace_id
     )
   );
 
@@ -107,7 +107,7 @@ create policy "Workspace members read customer reminders"
     public.wcm_has_workspace_access(workspace_id)
     and exists (
       select 1 from public.customers c
-      where c.id = customer_id and c.workspace_id = workspace_id
+      where c.id = customer_id and c.workspace_id = customer_reminders.workspace_id
     )
   );
 create policy "Workspace members update customer reminders"
@@ -116,14 +116,14 @@ create policy "Workspace members update customer reminders"
     public.wcm_has_workspace_access(workspace_id)
     and exists (
       select 1 from public.customers c
-      where c.id = customer_id and c.workspace_id = workspace_id
+      where c.id = customer_id and c.workspace_id = customer_reminders.workspace_id
     )
   )
   with check (
     public.wcm_has_workspace_access(workspace_id)
     and exists (
       select 1 from public.customers c
-      where c.id = customer_id and c.workspace_id = workspace_id
+      where c.id = customer_id and c.workspace_id = customer_reminders.workspace_id
     )
     and (contacted_by is null or contacted_by = (auth.jwt() ->> 'sub'))
   );
