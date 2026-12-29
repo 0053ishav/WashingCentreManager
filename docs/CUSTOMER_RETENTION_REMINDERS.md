@@ -82,6 +82,7 @@ The migration schedules the database job. It does not require a mobile service-r
 - Existing completed washes are seeded during migration.
 - Re-running process_customer_reminders() does not duplicate records.
 - A newer completed wash cancels older pending/due/snoozed reminders.
+- A wash moved out of completed status or soft-deleted cancels its active reminders.
 - Customers without a phone number still appear, but messaging actions are unavailable.
 
 ### Lifecycle
