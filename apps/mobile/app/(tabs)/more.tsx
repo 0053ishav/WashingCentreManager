@@ -40,7 +40,7 @@ export default function MoreScreen() {
   const { colors } = useAppTheme();
   const [alert, setAlert] = useState<AppAlertConfig | null>(null);
   const appWebsiteUrl = process.env.EXPO_PUBLIC_APP_WEBSITE_URL?.trim();
-  const hasValidAppWebsiteUrl = Boolean(appWebsiteUrl && /^https?:\\/\\//i.test(appWebsiteUrl));
+  const hasValidAppWebsiteUrl = Boolean(appWebsiteUrl && appWebsiteUrl.startsWith('https://'));
 
   const displayName = user?.fullName?.trim() || user?.firstName?.trim() || 'Account';
   const email = user?.primaryEmailAddress?.emailAddress || 'No email address';
