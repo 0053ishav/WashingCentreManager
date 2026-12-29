@@ -42,21 +42,18 @@ function formatDate(value: string) {
   return new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-const DEFAULT_POST_VISIT_MESSAGE = 'Hello {{customer_name}} 👋\n\nThank you for visiting {{business_name}} for your vehicle wash!\n\nIt has been about a week, and we would be happy to make your vehicle shine again. Whenever your vehicle needs a refresh, drop by — we would love to serve you.\n\nSee you soon!\n{{business_name}}\n{{website_url}}';
-const DEFAULT_INACTIVE_MESSAGE = 'Hello {{customer_name}} 👋\n\nWe hope you are doing well. It has been a little while since your last visit to {{business_name}}, and we would love to welcome you back.\n\nBring your vehicle in whenever you are ready for a fresh, clean look. We are looking forward to seeing you again!\n\nWarm regards,\n{{business_name}}\n{{website_url}}';
+const DEFAULT_POST_VISIT_MESSAGE = 'Thank you for visiting us for your vehicle wash!\n\nIt has been about a week, and we would be happy to make your vehicle shine again. Whenever your vehicle needs a refresh, drop by — we would love to serve you.';
+const DEFAULT_INACTIVE_MESSAGE = 'We hope you are doing well. It has been a little while since your last visit, and we would love to welcome you back.\n\nBring your vehicle in whenever you are ready for a fresh, clean look. We are looking forward to seeing you again!';
 
 type ReminderTemplates = { post_visit_message: string; inactive_message: string };
 
 function messageFor(template: string, name: string, businessName: string) {
   const configuredWebsite = process.env.EXPO_PUBLIC_WEBSITE_URL?.trim();
   const websiteUrl = configuredWebsite && (configuredWebsite.toLowerCase().startsWith('https://') || configuredWebsite.toLowerCase().startsWith('http://'))
-    ? 'Explore our services: ' + configuredWebsite
+    ? '\\n\\nExplore our services: ' + configuredWebsite
     : '';
-  return template
-    .replace(/\{\{customer_name\}\}/g, () => name)
-    .replace(/\{\{business_name\}\}/g, () => businessName)
-    .replace(/\{\{website_url\}\}/g, () => websiteUrl)
-    .replace(/\n{3,}/g, '\n\n')
+  return ('Hello ' + name + ' 👋\\n\\n' + template.trim() + '\\n\\nWarm regards,\\n' + businessName + websiteUrl)
+    .replace(/\\n{3,}/g, '\\n\\n')
     .trim();
 }
 
@@ -77,6 +74,7 @@ export default function RemindersScreen() {
   const [templatesVisible, setTemplatesVisible] = useState(false);
   const [postVisitDraft, setPostVisitDraft] = useState(DEFAULT_POST_VISIT_MESSAGE);
   const [inactiveDraft, setInactiveDraft] = useState(DEFAULT_INACTIVE_MESSAGE);
+  const [activeTemplateTab, setActiveTemplateTab] = useState<'post_visit' | 'inactive'>('post_visit');
   const [savingTemplates, setSavingTemplates] = useState(false);
 
   const query = useQuery({
@@ -387,29 +385,25 @@ export default function RemindersScreen() {
               </View>
               <Pressable onPress={() => setTemplatesVisible(false)}><Text style={{ color: colors.mutedText, fontSize: 24 }}>×</Text></Pressable>
             </View>
-            <ScrollView keyboardShouldPersistTaps="handled">
-              <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800', marginBottom: 6 }}>7-day revisit message</Text>
-              <TextInput
-                value={postVisitDraft}
-                onChangeText={setPostVisitDraft}
-                multiline
-                maxLength={3000}
-                textAlignVertical="top"
-                style={[styles.templateInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
-                placeholderTextColor={colors.mutedText}
-              />
-              <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800', marginTop: 12, marginBottom: 6 }}>30-day inactive message</Text>
-              <TextInput
-                value={inactiveDraft}
-                onChangeText={setInactiveDraft}
-                multiline
-                maxLength={3000}
-                textAlignVertical="top"
-                style={[styles.templateInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
-                placeholderTextColor={colors.mutedText}
-              />
-              <Text style={[styles.subtitle, { color: colors.mutedText, marginTop: 10 }]}>Available placeholders: {'{{customer_name}}'}, {'{{business_name}}'}, {'{{website_url}}'}. The website placeholder is blank if no valid website URL is configured.</Text>
-            </ScrollView>
+            <View style={[styles.templateTabs, { backgroundColor: colors.background, borderColor: colors.border }]}>
+              <Pressable onPress={() => setActiveTemplateTab('post_visit')} style={[styles.templateTab, activeTemplateTab === 'post_visit' && { backgroundColor: colors.primary }]}>
+                <Text style={{ color: activeTemplateTab === 'post_visit' ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '800' }}>7-day revisit</Text>
+              </Pressable>
+              <Pressable onPress={() => setActiveTemplateTab('inactive')} style={[styles.templateTab, activeTemplateTab === 'inactive' && { backgroundColor: colors.primary }]}>
+                <Text style={{ color: activeTemplateTab === 'inactive' ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '800' }}>30-day reminder</Text>
+              </Pressable>
+            </View>
+            <Text style={[styles.subtitle, { color: colors.mutedText }]}>Edit the message below. Customer greeting and your business sign-off are added automatically.</Text>
+            <TextInput
+              value={activeTemplateTab === 'post_visit' ? postVisitDraft : inactiveDraft}
+              onChangeText={activeTemplateTab === 'post_visit' ? setPostVisitDraft : setInactiveDraft}
+              multiline
+              maxLength={2500}
+              textAlignVertical="top"
+              style={[styles.templateInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text, minHeight: 190 }]}
+              placeholder="Write your reminder message..."
+              placeholderTextColor={colors.mutedText}
+            />
             <View style={styles.actions}>
               <Pressable onPress={() => { setPostVisitDraft(DEFAULT_POST_VISIT_MESSAGE); setInactiveDraft(DEFAULT_INACTIVE_MESSAGE); }} style={[styles.action, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
                 <Text style={{ color: colors.text, fontSize: 11, fontWeight: '800' }}>Restore defaults</Text>
@@ -461,6 +455,8 @@ const styles = StyleSheet.create({
   testModal: { maxHeight: '75%', borderWidth: 1, borderRadius: 16, padding: 16, gap: 12 },
   testCustomerRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, gap: 10 },
   templateInput: { minHeight: 132, borderWidth: 1, borderRadius: 10, padding: 11, fontSize: 12, lineHeight: 18 },
+  templateTabs: { flexDirection: 'row', borderWidth: 1, borderRadius: 10, padding: 4, gap: 4 },
+  templateTab: { flex: 1, minHeight: 38, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   title: { fontSize: 23, fontWeight: '800' },
   subtitle: { fontSize: 11, lineHeight: 17 },
   stats: { flexDirection: 'row', gap: 10 },
