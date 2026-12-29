@@ -27,7 +27,7 @@ export default function CustomerHistoryScreen() {
       return;
     }
     const message = `Hello ${customer.name}! This is a quick message from ${businessName}. We would love to see you again for your next vehicle wash. Thank you!`;
-    const digits = customer.phone.replace(/\\D/g, '');
+    const digits = customer.phone.replace(/\D/g, '');
     const whatsappPhone = digits.length === 11 && digits.startsWith('0') ? digits.slice(1) : digits.length === 10 ? '91' + digits : digits;
     const url = channel === 'whatsapp'
       ? `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(message)}`
