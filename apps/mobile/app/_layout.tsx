@@ -171,13 +171,24 @@ function RootLayoutNav() {
         const today = new Date().toISOString().slice(0, 10);
         const key = `wcm.reminderAlert.${workspaceId}.${today}`;
         if (await SecureStore.getItemAsync(key)) return;
-        const { count, error } = await supabase
+        const { data: dueRows, error } = await supabase
           .from('customer_reminders')
-          .select('id', { count: 'exact', head: true })
+          .select('customer_id')
           .eq('workspace_id', workspaceId)
           .eq('status', 'due');
         if (error) throw error;
-        if (count && count > 0) {
+        const customerIds = [...new Set((dueRows ?? []).map((row) => row.customer_id))];
+        if (!customerIds.length) return;
+        const [customersResult, preferencesResult] = await Promise.all([
+          supabase.from('customers').select('id').eq('workspace_id', workspaceId).in('id', customerIds).is('archived_at', null),
+          supabase.from('customer_reminder_preferences').select('customer_id, reminders_enabled, opted_out_at').eq('workspace_id', workspaceId).in('customer_id', customerIds),
+        ]);
+        if (customersResult.error) throw customersResult.error;
+        if (preferencesResult.error) throw preferencesResult.error;
+        const paused = new Set((preferencesResult.data ?? []).filter((item) => !item.reminders_enabled || item.opted_out_at).map((item) => item.customer_id));
+        const activeCustomerIds = new Set((customersResult.data ?? []).map((item) => item.id));
+        const count = customerIds.filter((id) => activeCustomerIds.has(id) && !paused.has(id)).length;
+        if (count > 0) {
           await SecureStore.setItemAsync(key, 'shown');
           setReminderAlert({
             title: `${count} customer follow-up${count === 1 ? '' : 's'} due`,
