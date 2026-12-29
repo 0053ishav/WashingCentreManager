@@ -113,7 +113,7 @@ export default function RemindersScreen() {
     });
   }, [customersById, filter, preferencesById, reminders, search]);
 
-  async function updateReminder(reminder: Reminder, action: 'contacted' | 'snoozed' | 'skipped', channel?: 'whatsapp' | 'sms') {
+  async function updateReminder(reminder: Reminder, action: 'contacted' | 'snoozed' | 'skipped', channel?: 'whatsapp' | 'sms' | 'phone' | 'in_person') {
     if (!workspaceId || !userId) return;
     setBusyId(reminder.id);
     try {
@@ -255,7 +255,12 @@ export default function RemindersScreen() {
                     <Pressable disabled={!canContact || busyId === reminder.id} onPress={() => void openMessage(reminder, 'sms')} style={[styles.action, { backgroundColor: colors.primary }, !canContact && { opacity: 0.4 }]}>
                       <Text style={styles.actionText}>SMS</Text>
                     </Pressable>
-                    <Pressable disabled={busyId === reminder.id} onPress={() => Alert.alert('Mark as contacted?', 'Only do this after you have contacted the customer.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Contacted', onPress: () => void updateReminder(reminder, 'contacted', preference?.preferred_channel ?? 'whatsapp') }])} style={[styles.action, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
+                    <Pressable disabled={busyId === reminder.id} onPress={() => Alert.alert('Mark as contacted?', 'Only do this after you have actually contacted the customer.', [
+                      { text: 'Cancel', style: 'cancel' },
+                      { text: 'WhatsApp', onPress: () => void updateReminder(reminder, 'contacted', 'whatsapp') },
+                      { text: 'SMS', onPress: () => void updateReminder(reminder, 'contacted', 'sms') },
+                      { text: 'Phone / in person', onPress: () => void updateReminder(reminder, 'contacted', 'in_person') },
+                    ])} style={[styles.action, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
                       <Text style={{ color: colors.text, fontSize: 11, fontWeight: '800' }}>Mark contacted</Text>
                     </Pressable>
                   </View>
