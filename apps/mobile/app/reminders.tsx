@@ -259,7 +259,6 @@ export default function RemindersScreen() {
                       { text: 'Cancel', style: 'cancel' },
                       { text: 'WhatsApp', onPress: () => void updateReminder(reminder, 'contacted', 'whatsapp') },
                       { text: 'SMS', onPress: () => void updateReminder(reminder, 'contacted', 'sms') },
-                      { text: 'Phone / in person', onPress: () => void updateReminder(reminder, 'contacted', 'in_person') },
                     ])} style={[styles.action, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
                       <Text style={{ color: colors.text, fontSize: 11, fontWeight: '800' }}>Mark contacted</Text>
                     </Pressable>
