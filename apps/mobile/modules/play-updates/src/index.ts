@@ -1,5 +1,3 @@
-import { requireNativeModule } from 'expo';
-
 export type PlayUpdateInfo = {
   updateAvailable: boolean;
   storeVersion?: number;
@@ -13,4 +11,14 @@ export type PlayUpdatesModule = {
   startFlexibleUpdate(): Promise<boolean>;
 };
 
-export default requireNativeModule<PlayUpdatesModule>('PlayUpdates');
+// Android uses index.android.ts. Other platforms safely report no store update.
+const PlayUpdates: PlayUpdatesModule = {
+  async checkForUpdate() {
+    return { updateAvailable: false };
+  },
+  async startFlexibleUpdate() {
+    return false;
+  },
+};
+
+export default PlayUpdates;
