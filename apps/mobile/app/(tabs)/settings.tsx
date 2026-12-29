@@ -12,7 +12,7 @@ const OPTIONS: { value: ThemePreference; label: string; description: string }[] 
 export default function SettingsScreen() {
   const { colors, preference, setPreference } = useAppTheme();
   const appWebsiteUrl = process.env.EXPO_PUBLIC_APP_WEBSITE_URL?.trim();
-  const hasValidAppWebsiteUrl = Boolean(appWebsiteUrl && /^https:\/\//i.test(appWebsiteUrl));
+  const hasValidAppWebsiteUrl = Boolean(appWebsiteUrl && /^https?:\/\//i.test(appWebsiteUrl));
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
