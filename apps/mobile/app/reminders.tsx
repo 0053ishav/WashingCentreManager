@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useAuth } from '@clerk/expo';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { Alert, ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, ActivityIndicator, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
@@ -61,6 +61,8 @@ export default function RemindersScreen() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['key']>('due');
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [testPickerVisible, setTestPickerVisible] = useState(false);
+  const [testCustomerId, setTestCustomerId] = useState<string | null>(null);
 
   const query = useQuery({
     queryKey: ['customer-reminders', workspaceId],
@@ -76,10 +78,11 @@ export default function RemindersScreen() {
       if (reminderError) throw reminderError;
       const reminders = (reminderRows ?? []) as Reminder[];
       const customerIds = [...new Set(reminders.map((item) => item.customer_id))];
-      if (!customerIds.length) return { reminders, customers: [], preferences: [] as Preference[] };
       const [customerResult, preferenceResult] = await Promise.all([
-        supabase.from('customers').select('id, name, phone, archived_at').eq('workspace_id', workspaceId!).in('id', customerIds),
-        supabase.from('customer_reminder_preferences').select('customer_id, reminders_enabled, preferred_channel, opted_out_at').eq('workspace_id', workspaceId!).in('customer_id', customerIds),
+        supabase.from('customers').select('id, name, phone, archived_at').eq('workspace_id', workspaceId!).is('archived_at', null).order('name').limit(500),
+        customerIds.length
+          ? supabase.from('customer_reminder_preferences').select('customer_id, reminders_enabled, preferred_channel, opted_out_at').eq('workspace_id', workspaceId!).in('customer_id', customerIds)
+          : Promise.resolve({ data: [], error: null }),
       ]);
       if (customerResult.error) throw customerResult.error;
       if (preferenceResult.error) throw preferenceResult.error;
@@ -94,6 +97,7 @@ export default function RemindersScreen() {
   const customersById = useMemo(() => new Map((query.data?.customers ?? []).map((item) => [item.id, item])), [query.data?.customers]);
   const preferencesById = useMemo(() => new Map((query.data?.preferences ?? []).map((item) => [item.customer_id, item])), [query.data?.preferences]);
   const reminders = query.data?.reminders ?? [];
+  const testCustomer = testCustomerId ? customersById.get(testCustomerId) : undefined;
 
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -152,6 +156,22 @@ export default function RemindersScreen() {
     }
   }
 
+  async function openTestMessage(customer: Customer, channel: 'whatsapp' | 'sms') {
+    if (!customer.phone) {
+      Alert.alert('Phone number missing', 'Add a phone number to this customer before testing messages.');
+      return;
+    }
+    const message = messageFor(customer.name, businessName, 7);
+    const url = channel === 'whatsapp'
+      ? `https://wa.me/${phoneForWhatsApp(customer.phone)}?text=${encodeURIComponent(message)}`
+      : `sms:${customer.phone.replace(/[^+0-9]/g, '')}?body=${encodeURIComponent(message)}`;
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert('Could not open messaging app', channel === 'whatsapp' ? 'WhatsApp may not be installed. Try SMS instead.' : 'No SMS app is available on this device.');
+    }
+  }
+
   async function toggleCustomerReminders(customerId: string, enabled: boolean) {
     if (!workspaceId) return;
     const { error } = await supabase.from('customer_reminder_preferences').upsert({
@@ -187,9 +207,15 @@ export default function RemindersScreen() {
             <Text style={{ color: colors.text, fontSize: 25 }}>‹</Text>
           </Pressable>
           <View style={{ flex: 1, gap: 3 }}>
+            <View style={{ flex: 1, gap: 3 }}>
             <Text style={[styles.title, { color: colors.text }]}>Customer reminders</Text>
             <Text style={[styles.subtitle, { color: colors.mutedText }]}>Follow up and bring customers back.</Text>
           </View>
+          {__DEV__ ? (
+            <Pressable onPress={() => setTestPickerVisible(true)} style={[styles.testButton, { borderColor: colors.primary }]}>
+              <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>＋ Test</Text>
+            </Pressable>
+          ) : null}
         </View>
 
         <View style={styles.stats}>
@@ -216,7 +242,28 @@ export default function RemindersScreen() {
 
         {query.isPending ? <View style={styles.center}><ActivityIndicator color={colors.primary} /></View> : null}
         {query.error ? <Text style={{ color: colors.danger }}>Could not load reminders. Pull down to retry.</Text> : null}
-        {!query.isPending && !query.error && visible.length === 0 ? (
+        {__DEV__ && testCustomer && (filter === 'due' || filter === 'all') && (!search.trim() || testCustomer.name.toLowerCase().includes(search.trim().toLowerCase()) || (testCustomer.phone ?? '').includes(search.trim())) ? (
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.primary }]}>
+            <View style={styles.cardTop}>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={{ color: colors.primary, fontSize: 10, fontWeight: '900' }}>TEST · 7-DAY REVISIT</Text>
+                <Text style={[styles.customerName, { color: colors.text }]}>{testCustomer.name}</Text>
+                <Text style={[styles.subtitle, { color: colors.mutedText }]}>{testCustomer.phone || 'No phone number'} · Preview only</Text>
+              </View>
+              <View style={[styles.status, { backgroundColor: colors.primary + '18' }]}>
+                <Text style={{ color: colors.primary, fontSize: 10, fontWeight: '800' }}>TEST</Text>
+              </View>
+            </View>
+            <Text style={[styles.subtitle, { color: colors.mutedText }]}>This is a local development preview. It is not saved to the database and will not affect real reminder records.</Text>
+            <View style={styles.actions}>
+              <Pressable disabled={!testCustomer.phone} onPress={() => void openTestMessage(testCustomer, 'whatsapp')} style={[styles.action, { backgroundColor: '#16875B' }, !testCustomer.phone && { opacity: 0.4 }]}><Text style={styles.actionText}>Test WhatsApp</Text></Pressable>
+              <Pressable disabled={!testCustomer.phone} onPress={() => void openTestMessage(testCustomer, 'sms')} style={[styles.action, { backgroundColor: colors.primary }, !testCustomer.phone && { opacity: 0.4 }]}><Text style={styles.actionText}>Test SMS</Text></Pressable>
+              <Pressable onPress={() => setTestCustomerId(null)} style={[styles.action, { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border }]}><Text style={{ color: colors.text, fontSize: 11, fontWeight: '800' }}>Remove test</Text></Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        {!query.isPending && !query.error && visible.length === 0 && !(__DEV__ && testCustomer && (filter === 'due' || filter === 'all')) ? (
           <View style={[styles.empty, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={{ color: colors.text, fontWeight: '800', fontSize: 15 }}>No reminders here</Text>
             <Text style={[styles.subtitle, { color: colors.mutedText }]}>New reminders are generated daily from completed customer visits.</Text>
@@ -277,6 +324,33 @@ export default function RemindersScreen() {
           );
         })}
       </ScrollView>
+      {__DEV__ ? (
+        <Modal visible={testPickerVisible} transparent animationType="fade" onRequestClose={() => setTestPickerVisible(false)}>
+          <View style={styles.testModalBackdrop}>
+            <View style={[styles.testModal, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <View style={styles.cardTop}>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text style={[styles.customerName, { color: colors.text }]}>Generate test reminder</Text>
+                  <Text style={[styles.subtitle, { color: colors.mutedText }]}>Choose a customer for a local 7-day reminder preview.</Text>
+                </View>
+                <Pressable onPress={() => setTestPickerVisible(false)}><Text style={{ color: colors.mutedText, fontSize: 24 }}>×</Text></Pressable>
+              </View>
+              <ScrollView style={{ maxHeight: 340 }} keyboardShouldPersistTaps="handled">
+                {(query.data?.customers ?? []).map((customer) => (
+                  <Pressable key={customer.id} onPress={() => { setTestCustomerId(customer.id); setFilter('due'); setSearch(''); setTestPickerVisible(false); }} style={[styles.testCustomerRow, { borderBottomColor: colors.border }]}>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>{customer.name}</Text>
+                      <Text style={[styles.subtitle, { color: colors.mutedText }]}>{customer.phone || 'No phone number'}</Text>
+                    </View>
+                    <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>Select</Text>
+                  </Pressable>
+                ))}
+                {!query.data?.customers.length ? <Text style={[styles.subtitle, { color: colors.mutedText, paddingVertical: 18 }]}>No active customers in this workspace.</Text> : null}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -285,6 +359,10 @@ const styles = StyleSheet.create({
   container: { flexGrow: 1, padding: 16, gap: 13, paddingBottom: 36 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   back: { width: 40, height: 40, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  testButton: { minHeight: 36, paddingHorizontal: 11, borderWidth: 1, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  testModalBackdrop: { flex: 1, backgroundColor: '#00000088', justifyContent: 'center', padding: 22 },
+  testModal: { maxHeight: '75%', borderWidth: 1, borderRadius: 16, padding: 16, gap: 12 },
+  testCustomerRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, gap: 10 },
   title: { fontSize: 23, fontWeight: '800' },
   subtitle: { fontSize: 11, lineHeight: 17 },
   stats: { flexDirection: 'row', gap: 10 },
