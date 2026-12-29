@@ -1,18 +1,18 @@
-apply plugin: 'com.android.library'
-apply plugin: 'kotlin-android'
-
- group = 'expo.modules.contactpicker'
- version = '1.0.0'
-
- android {
-  namespace "expo.modules.contactpicker"
-  compileSdkVersion rootProject.ext.compileSdkVersion
-  defaultConfig {
-    minSdkVersion rootProject.ext.minSdkVersion
-    targetSdkVersion rootProject.ext.targetSdkVersion
-  }
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
 }
 
-dependencies {
-  implementation project(':expo-modules-core')
+group = 'expo.modules.contactpicker'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.contactpicker"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
 }
