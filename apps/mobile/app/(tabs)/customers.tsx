@@ -55,7 +55,7 @@ export default function CustomersScreen() {
         .select('id, customer_number, name, phone, notes, created_at')
         .eq('workspace_id', workspaceId!)
         .filter('archived_at', showArchived ? 'not.is' : 'is', null)
-        .order('name')
+        .order('customer_number', { ascending: true })
         .limit(200);
       if (error) throw error;
       return (data ?? []) as Customer[];
