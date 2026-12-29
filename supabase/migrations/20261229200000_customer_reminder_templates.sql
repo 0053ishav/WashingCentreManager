@@ -3,24 +3,12 @@
 
 create table if not exists public.customer_reminder_templates (
   workspace_id uuid primary key references public.workspaces(id) on delete cascade,
-  post_visit_message text not null default 'Hello {{customer_name}} 👋
+  post_visit_message text not null default 'Thank you for visiting us for your vehicle wash!
 
-Thank you for visiting {{business_name}} for your vehicle wash!
+It has been about a week, and we would be happy to make your vehicle shine again. Whenever your vehicle needs a refresh, drop by — we would love to serve you.',
+  inactive_message text not null default 'We hope you are doing well. It has been a little while since your last visit, and we would love to welcome you back.
 
-It has been about a week, and we would be happy to make your vehicle shine again. Whenever your vehicle needs a refresh, drop by — we would love to serve you.
-
-See you soon!
-{{business_name}}
-{{website_url}}',
-  inactive_message text not null default 'Hello {{customer_name}} 👋
-
-We hope you are doing well. It has been a little while since your last visit to {{business_name}}, and we would love to welcome you back.
-
-Bring your vehicle in whenever you are ready for a fresh, clean look. We are looking forward to seeing you again!
-
-Warm regards,
-{{business_name}}
-{{website_url}}',
+Bring your vehicle in whenever you are ready for a fresh, clean look. We are looking forward to seeing you again!',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint customer_reminder_templates_post_visit_length
@@ -53,4 +41,4 @@ grant update (post_visit_message, inactive_message, updated_at)
   on public.customer_reminder_templates to authenticated;
 
 comment on table public.customer_reminder_templates is
-  'Workspace-specific WhatsApp/SMS reminder text templates. Supported placeholders are {{customer_name}}, {{business_name}}, and {{website_url}}.';
+  'Workspace-specific WhatsApp/SMS reminder text templates. The stored fields contain only the editable message body; the app adds customer greeting, business sign-off and optional website automatically.';
