@@ -1,0 +1,7 @@
+{
+  "name": "wcm-play-updates",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.ts",
+  "peerDependencies": { "expo": "*" }
+}
