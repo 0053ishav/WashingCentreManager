@@ -77,4 +77,7 @@ const styles = StyleSheet.create({
   description: { fontSize: 13, lineHeight: 18 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   radioSelected: { width: 10, height: 10, borderRadius: 5 },
+  websiteLink: { minHeight: 52, borderWidth: 1, borderRadius: 12, marginTop: 'auto', paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  websiteLabel: { fontSize: 13, fontWeight: '700' },
+  websiteAction: { fontSize: 12, fontWeight: '800' },
 });
