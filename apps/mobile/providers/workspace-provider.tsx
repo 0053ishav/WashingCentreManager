@@ -20,6 +20,7 @@ export type Workspace = {
   id: string;
   name: string;
   business_currency: string;
+  website_url: string | null;
 };
 
 export type WorkspaceMembership = {
@@ -141,7 +142,7 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
 
       const { data, error } = await supabase
         .from('workspace_members')
-        .select('id, workspace_id, role, workspace:workspaces!inner(id, name, business_currency)')
+        .select('id, workspace_id, role, workspace:workspaces!inner(id, name, business_currency, website_url)')
         .eq('user_id', userId)
         .order('created_at', { ascending: true });
 
