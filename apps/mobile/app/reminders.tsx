@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@clerk/expo';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { Alert, ActivityIndicator, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
+import { AppAlert, type AppAlertConfig } from '@/components/AppAlert';
 
 type Reminder = {
   id: string;
@@ -76,6 +77,7 @@ export default function RemindersScreen() {
   const [inactiveDraft, setInactiveDraft] = useState(DEFAULT_INACTIVE_MESSAGE);
   const [activeTemplateTab, setActiveTemplateTab] = useState<'post_visit' | 'inactive'>('post_visit');
   const [savingTemplates, setSavingTemplates] = useState(false);
+  const [appAlert, setAppAlert] = useState<AppAlertConfig | null>(null);
 
   const query = useQuery({
     queryKey: ['customer-reminders', workspaceId],
@@ -154,7 +156,7 @@ export default function RemindersScreen() {
       if (error) throw error;
       await queryClient.invalidateQueries({ queryKey: ['customer-reminders', workspaceId] });
     } catch (error) {
-      Alert.alert('Could not update reminder', error instanceof Error ? error.message : 'Please try again.');
+      setAppAlert({ title: 'Could not update reminder', message: error instanceof Error ? error.message : 'Please try again.', variant: 'error' });
     } finally {
       setBusyId(null);
     }
@@ -163,7 +165,7 @@ export default function RemindersScreen() {
   async function openMessage(reminder: Reminder, channel: 'whatsapp' | 'sms') {
     const customer = customersById.get(reminder.customer_id);
     if (!customer?.phone) {
-      Alert.alert('Phone number missing', 'Add a phone number to this customer before sending a message.');
+      setAppAlert({ title: 'Phone number missing', message: 'Add a phone number to this customer before sending a message.', variant: 'warning' });
       return;
     }
     const template = reminder.reminder_type === 'post_visit'
@@ -176,13 +178,13 @@ export default function RemindersScreen() {
     try {
       await Linking.openURL(url);
     } catch {
-      Alert.alert('Could not open messaging app', channel === 'whatsapp' ? 'WhatsApp may not be installed. Try SMS instead.' : 'No SMS app is available on this device.');
+      setAppAlert({ title: 'Could not open messaging app', message: channel === 'whatsapp' ? 'WhatsApp may not be installed. Try SMS instead.' : 'No SMS app is available on this device.', variant: 'error' });
     }
   }
 
   async function openTestMessage(customer: Customer, channel: 'whatsapp' | 'sms') {
     if (!customer.phone) {
-      Alert.alert('Phone number missing', 'Add a phone number to this customer before testing messages.');
+      setAppAlert({ title: 'Phone number missing', message: 'Add a phone number to this customer before testing messages.', variant: 'warning' });
       return;
     }
     const message = messageFor(savedTemplates?.post_visit_message || DEFAULT_POST_VISIT_MESSAGE, customer.name, businessName);
@@ -192,14 +194,14 @@ export default function RemindersScreen() {
     try {
       await Linking.openURL(url);
     } catch {
-      Alert.alert('Could not open messaging app', channel === 'whatsapp' ? 'WhatsApp may not be installed. Try SMS instead.' : 'No SMS app is available on this device.');
+      setAppAlert({ title: 'Could not open messaging app', message: channel === 'whatsapp' ? 'WhatsApp may not be installed. Try SMS instead.' : 'No SMS app is available on this device.', variant: 'error' });
     }
   }
 
   async function saveMessageTemplates() {
     if (!workspaceId) return;
     if (!postVisitDraft.trim() || !inactiveDraft.trim()) {
-      Alert.alert('Message required', 'Both reminder messages must contain some text.');
+      setAppAlert({ title: 'Message required', message: 'Both reminder messages must contain some text.', variant: 'warning' });
       return;
     }
     setSavingTemplates(true);
@@ -213,9 +215,9 @@ export default function RemindersScreen() {
       if (error) throw error;
       await queryClient.invalidateQueries({ queryKey: ['customer-reminders', workspaceId] });
       setTemplatesVisible(false);
-      Alert.alert('Saved', 'Your reminder messages will now be used for this workspace.');
+      setAppAlert({ title: 'Saved', message: 'Your reminder messages will now be used for this workspace.', variant: 'success' });
     } catch (error) {
-      Alert.alert('Could not save messages', error instanceof Error ? error.message : 'Please try again.');
+      setAppAlert({ title: 'Could not save messages', message: error instanceof Error ? error.message : 'Please try again.', variant: 'error' });
     } finally {
       setSavingTemplates(false);
     }
@@ -231,7 +233,7 @@ export default function RemindersScreen() {
       updated_at: new Date().toISOString(),
     }, { onConflict: 'customer_id' });
     if (error) {
-      Alert.alert('Could not update preference', error.message);
+      setAppAlert({ title: 'Could not update preference', message: error.message, variant: 'error' });
       return;
     }
     await queryClient.invalidateQueries({ queryKey: ['customer-reminders', workspaceId] });
@@ -354,18 +356,23 @@ export default function RemindersScreen() {
                     <Pressable disabled={!canContact || busyId === reminder.id} onPress={() => void openMessage(reminder, 'sms')} style={[styles.action, { backgroundColor: colors.primary }, !canContact && { opacity: 0.4 }]}>
                       <Text style={styles.actionText}>SMS</Text>
                     </Pressable>
-                    <Pressable disabled={busyId === reminder.id} onPress={() => Alert.alert('Mark as contacted?', 'Only do this after you have actually contacted the customer.', [
-                      { text: 'Cancel', style: 'cancel' },
-                      { text: 'WhatsApp', onPress: () => void updateReminder(reminder, 'contacted', 'whatsapp') },
-                      { text: 'SMS', onPress: () => void updateReminder(reminder, 'contacted', 'sms') },
-                    ])} style={[styles.action, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
+                    <Pressable disabled={busyId === reminder.id} onPress={() => setAppAlert({
+                      title: 'Mark as contacted?',
+                      message: 'Only do this after you have actually contacted the customer.',
+                      variant: 'info',
+                      buttons: [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'WhatsApp', onPress: () => void updateReminder(reminder, 'contacted', 'whatsapp') },
+                        { text: 'SMS', onPress: () => void updateReminder(reminder, 'contacted', 'sms') },
+                      ],
+                    })} style={[styles.action, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
                       <Text style={{ color: colors.text, fontSize: 11, fontWeight: '800' }}>Mark contacted</Text>
                     </Pressable>
                   </View>
                   <View style={styles.secondaryActions}>
                     <Pressable disabled={busyId === reminder.id} onPress={() => void updateReminder(reminder, 'snoozed')}><Text style={{ color: colors.mutedText, fontSize: 11, fontWeight: '700' }}>Snooze 3 days</Text></Pressable>
                     <Pressable disabled={busyId === reminder.id} onPress={() => void toggleCustomerReminders(customer.id, false)}><Text style={{ color: colors.danger, fontSize: 11, fontWeight: '700' }}>Stop reminders</Text></Pressable>
-                    <Pressable disabled={busyId === reminder.id} onPress={() => Alert.alert('Skip reminder?', 'This reminder will move to history.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Skip', style: 'destructive', onPress: () => void updateReminder(reminder, 'skipped') }])}><Text style={{ color: colors.danger, fontSize: 11, fontWeight: '700' }}>Skip</Text></Pressable>
+                    <Pressable disabled={busyId === reminder.id} onPress={() => setAppAlert({ title: 'Skip reminder?', message: 'This reminder will move to history.', variant: 'warning', buttons: [{ text: 'Cancel', style: 'cancel' }, { text: 'Skip', style: 'destructive', onPress: () => void updateReminder(reminder, 'skipped') }] })}><Text style={{ color: colors.danger, fontSize: 11, fontWeight: '700' }}>Skip</Text></Pressable>
                   </View>
                 </>
               ) : null}
@@ -375,6 +382,7 @@ export default function RemindersScreen() {
           );
         })}
       </ScrollView>
+      <AppAlert alert={appAlert} onDismiss={() => setAppAlert(null)} />
       <Modal visible={templatesVisible} transparent animationType="fade" onRequestClose={() => setTemplatesVisible(false)}>
         <View style={styles.testModalBackdrop}>
           <View style={[styles.testModal, { backgroundColor: colors.surface, borderColor: colors.border, maxHeight: '88%' }]}>
