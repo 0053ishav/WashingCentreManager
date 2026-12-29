@@ -14,7 +14,6 @@ export default function WorkspaceDetailsScreen() {
   const { activeMembership, refresh } = useWorkspace();
   const { colors } = useAppTheme();
   const [name, setName] = useState(activeMembership?.workspace.name ?? '');
-  const [websiteDomain, setWebsiteDomain] = useState(activeMembership?.workspace.website_url?.replace(/^https?:\/\//i, '') ?? '');
   const [alert, setAlert] = useState<AppAlertConfig | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -24,8 +23,7 @@ export default function WorkspaceDetailsScreen() {
 
   useEffect(() => {
     setName(workspace?.name ?? '');
-    setWebsiteDomain(workspace?.website_url?.replace(/^https?:\/\//i, '') ?? '');
-  }, [workspace?.id, workspace?.name, workspace?.website_url]);
+  }, [workspace?.id, workspace?.name]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -34,28 +32,18 @@ export default function WorkspaceDetailsScreen() {
 
   const save = async () => {
     const nextName = name.trim();
-    const domainInput = websiteDomain.trim().toLowerCase()
-      .replace(/^https?:\/\//i, '')
-      .replace(/\/+$/, '');
-    const validDomain = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(domainInput);
 
     if (!workspace || !isOwner || isSaving) return;
     if (!nextName || nextName.length > 120) {
       setAlert({ title: 'Check workspace name', message: 'Enter a name between 1 and 120 characters.', variant: 'warning' });
       return;
     }
-    if (domainInput && !validDomain) {
-      setAlert({ title: 'Check website domain', message: 'Enter a valid domain such as yourbusiness.com. Do not include a page path or spaces.', variant: 'warning' });
-      return;
-    }
-
-    const nextWebsiteUrl = domainInput ? `https://${domainInput}` : null;
-    if (nextName === workspace.name && nextWebsiteUrl === workspace.website_url) return;
+    if (nextName === workspace.name) return;
 
     setIsSaving(true);
     const { data, error } = await supabase
       .from('workspaces')
-      .update({ name: nextName, website_url: nextWebsiteUrl, updated_at: new Date().toISOString() })
+      .update({ name: nextName, updated_at: new Date().toISOString() })
       .eq('id', workspace.id)
       .select('id')
       .maybeSingle();
@@ -67,7 +55,7 @@ export default function WorkspaceDetailsScreen() {
     }
 
     await refresh();
-    setAlert({ title: 'Workspace updated', message: 'Your workspace details and website have been saved.', variant: 'success' });
+    setAlert({ title: 'Workspace updated', message: 'Your workspace name has been saved.', variant: 'success' });
   };
 
   if (!workspace) {
@@ -139,27 +127,6 @@ export default function WorkspaceDetailsScreen() {
         />
         {!isOwner ? <Text style={[styles.hint, { color: colors.mutedText }]}>Only a workspace owner can change these details.</Text> : null}
 
-        <Text style={[styles.label, { color: colors.text }]}>BUSINESS WEBSITE (OPTIONAL)</Text>
-        <View style={[styles.websiteInputRow, { backgroundColor: colors.surface, borderColor: colors.border, opacity: isOwner ? 1 : 0.65 }]}>
-          <Text style={[styles.websitePrefix, { color: colors.mutedText }]}>https://</Text>
-          <TextInput
-            accessibilityLabel="Business website domain"
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={isOwner}
-            keyboardType="url"
-            maxLength={253}
-            onChangeText={(value) => setWebsiteDomain(value.trim().replace(/^https?:\/\//i, ''))}
-            value={websiteDomain}
-            placeholder="yourbusiness.com"
-            placeholderTextColor={colors.mutedText}
-            style={[styles.websiteInput, { color: colors.text }]}
-          />
-        </View>
-        <Text style={[styles.hint, { color: colors.mutedText }]}>
-          Enter your domain only. We add https:// automatically. Leave it blank to remove the website from reminder messages.
-        </Text>
-
         <View style={[styles.infoCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={styles.infoRow}>
             <Text style={[styles.infoLabel, { color: colors.mutedText }]}>Your role</Text>
@@ -201,9 +168,6 @@ const styles = StyleSheet.create({
   meta: { fontSize: 10, fontWeight: '800', letterSpacing: 0.7 },
   label: { fontSize: 11, fontWeight: '900', letterSpacing: 0.8 },
   input: { minHeight: 50, borderWidth: 1, borderRadius: 11, paddingHorizontal: 13, fontSize: 15 },
-  websiteInputRow: { minHeight: 50, borderWidth: 1, borderRadius: 11, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 2 },
-  websitePrefix: { fontSize: 14, fontWeight: '700' },
-  websiteInput: { flex: 1, minHeight: 48, paddingVertical: 0, fontSize: 14 },
   hint: { fontSize: 12, lineHeight: 17 },
   teamCard: { minHeight: 76, borderWidth: 1, borderRadius: 11, padding: 13, flexDirection: 'row', alignItems: 'center', gap: 12 },
   teamIcon: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
