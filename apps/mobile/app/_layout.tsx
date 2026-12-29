@@ -20,12 +20,11 @@ import * as SecureStore from 'expo-secure-store';
 import 'react-native-reanimated';
 
 import { AppThemeProvider, useAppTheme } from '@/theme';
-import { SupabaseProvider } from '@/providers/supabase-provider';
+import { SupabaseProvider, useSupabase } from '@/providers/supabase-provider';
 import { WorkspaceProvider, useWorkspace } from '@/providers/workspace-provider';
 import { PendingInvitationProvider, usePendingInvitation } from '@/providers/pending-invitation-provider';
 import { AppAlert, type AppAlertConfig } from '@/components/AppAlert';
 import PlayUpdates from '@/modules/play-updates/src';
-import { useSupabase } from '@/providers/supabase-provider';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -168,7 +167,8 @@ function RootLayoutNav() {
       if (!workspaceId || reminderCheckInFlight.current) return;
       reminderCheckInFlight.current = true;
       try {
-        const today = new Date().toISOString().slice(0, 10);
+        const localNow = new Date();
+        const today = [localNow.getFullYear(), String(localNow.getMonth() + 1).padStart(2, '0'), String(localNow.getDate()).padStart(2, '0')].join('-');
         const key = `wcm.reminderAlert.${workspaceId}.${today}`;
         if (await SecureStore.getItemAsync(key)) return;
         const { data: dueRows, error } = await supabase
