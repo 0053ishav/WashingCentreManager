@@ -167,8 +167,13 @@ export default function RemindersScreen() {
     await queryClient.invalidateQueries({ queryKey: ['customer-reminders', workspaceId] });
   }
 
-  const dueCount = reminders.filter((item) => item.status === 'due').length;
-  const upcomingCount = reminders.filter((item) => ['scheduled', 'snoozed'].includes(item.status)).length;
+  const eligibleReminders = reminders.filter((item) => {
+    const customer = customersById.get(item.customer_id);
+    const preference = preferencesById.get(item.customer_id);
+    return Boolean(customer && !customer.archived_at && preference?.reminders_enabled !== false && !preference?.opted_out_at);
+  });
+  const dueCount = eligibleReminders.filter((item) => item.status === 'due').length;
+  const upcomingCount = eligibleReminders.filter((item) => ['scheduled', 'snoozed'].includes(item.status)).length;
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
