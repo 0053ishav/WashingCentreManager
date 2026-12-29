@@ -403,6 +403,7 @@ export default function RemindersScreen() {
                 value={inactiveDraft}
                 onChangeText={setInactiveDraft}
                 multiline
+                maxLength={3000}
                 textAlignVertical="top"
                 style={[styles.templateInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
                 placeholderTextColor={colors.mutedText}
