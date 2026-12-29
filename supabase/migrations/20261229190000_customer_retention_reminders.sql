@@ -78,7 +78,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public
-as $
+as $reminder_audit$
 declare
   v_event_type text;
 begin
@@ -111,7 +111,7 @@ begin
   end if;
   return new;
 end;
-$;
+$reminder_audit$;
 
 drop trigger if exists customer_reminder_audit_trigger on public.customer_reminders;
 create trigger customer_reminder_audit_trigger
