@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@clerk/expo';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -42,20 +42,22 @@ function formatDate(value: string) {
   return new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-function messageFor(name: string, businessName: string, days: number) {
+const DEFAULT_POST_VISIT_MESSAGE = 'Hello {{customer_name}} 👋\n\nThank you for visiting {{business_name}} for your vehicle wash!\n\nIt has been about a week, and we would be happy to make your vehicle shine again. Whenever your vehicle needs a refresh, drop by — we would love to serve you.\n\nSee you soon!\n{{business_name}}\n{{website_url}}';
+const DEFAULT_INACTIVE_MESSAGE = 'Hello {{customer_name}} 👋\n\nWe hope you are doing well. It has been a little while since your last visit to {{business_name}}, and we would love to welcome you back.\n\nBring your vehicle in whenever you are ready for a fresh, clean look. We are looking forward to seeing you again!\n\nWarm regards,\n{{business_name}}\n{{website_url}}';
+
+type ReminderTemplates = { post_visit_message: string; inactive_message: string };
+
+function messageFor(template: string, name: string, businessName: string) {
   const configuredWebsite = process.env.EXPO_PUBLIC_WEBSITE_URL?.trim();
-  const websiteLine = configuredWebsite && (configuredWebsite.toLowerCase().startsWith('https://') || configuredWebsite.toLowerCase().startsWith('http://'))
-    ? '\n\nExplore our services: ' + configuredWebsite
+  const websiteUrl = configuredWebsite && (configuredWebsite.toLowerCase().startsWith('https://') || configuredWebsite.toLowerCase().startsWith('http://'))
+    ? 'Explore our services: ' + configuredWebsite
     : '';
-  const greeting = 'Hello ' + name + ' 👋';
-  if (days <= 7) {
-    return greeting + '\n\nThank you for visiting ' + businessName + ' for your vehicle wash!' +
-      '\n\nIt has been about a week, and we would be happy to make your vehicle shine again. Whenever your vehicle needs a refresh, drop by — we would love to serve you.' +
-      '\n\nSee you soon!\n' + businessName + websiteLine;
-  }
-  return greeting + '\n\nWe hope you are doing well. It has been a little while since your last visit to ' + businessName + ', and we would love to welcome you back.' +
-    '\n\nBring your vehicle in whenever you are ready for a fresh, clean look. We are looking forward to seeing you again!' +
-    '\n\nWarm regards,\n' + businessName + websiteLine;
+  return template
+    .replace(/\{\{customer_name\}\}/g, name)
+    .replace(/\{\{business_name\}\}/g, businessName)
+    .replace(/\{\{website_url\}\}/g, websiteUrl)
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 export default function RemindersScreen() {
@@ -72,6 +74,10 @@ export default function RemindersScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [testPickerVisible, setTestPickerVisible] = useState(false);
   const [testCustomerId, setTestCustomerId] = useState<string | null>(null);
+  const [templatesVisible, setTemplatesVisible] = useState(false);
+  const [postVisitDraft, setPostVisitDraft] = useState(DEFAULT_POST_VISIT_MESSAGE);
+  const [inactiveDraft, setInactiveDraft] = useState(DEFAULT_INACTIVE_MESSAGE);
+  const [savingTemplates, setSavingTemplates] = useState(false);
 
   const query = useQuery({
     queryKey: ['customer-reminders', workspaceId],
@@ -87,18 +93,21 @@ export default function RemindersScreen() {
       if (reminderError) throw reminderError;
       const reminders = (reminderRows ?? []) as Reminder[];
       const customerIds = [...new Set(reminders.map((item) => item.customer_id))];
-      const [customerResult, preferenceResult] = await Promise.all([
+      const [customerResult, preferenceResult, templateResult] = await Promise.all([
         supabase.from('customers').select('id, name, phone, archived_at').eq('workspace_id', workspaceId!).is('archived_at', null).order('name').limit(500),
         customerIds.length
           ? supabase.from('customer_reminder_preferences').select('customer_id, reminders_enabled, preferred_channel, opted_out_at').eq('workspace_id', workspaceId!).in('customer_id', customerIds)
           : Promise.resolve({ data: [], error: null }),
+        supabase.from('customer_reminder_templates').select('post_visit_message, inactive_message').eq('workspace_id', workspaceId!).maybeSingle(),
       ]);
       if (customerResult.error) throw customerResult.error;
       if (preferenceResult.error) throw preferenceResult.error;
+      if (templateResult.error) throw templateResult.error;
       return {
         reminders,
         customers: (customerResult.data ?? []) as Customer[],
         preferences: (preferenceResult.data ?? []) as Preference[],
+        templates: (templateResult.data as ReminderTemplates | null) ?? null,
       };
     },
   });
@@ -107,6 +116,12 @@ export default function RemindersScreen() {
   const preferencesById = useMemo(() => new Map((query.data?.preferences ?? []).map((item) => [item.customer_id, item])), [query.data?.preferences]);
   const reminders = query.data?.reminders ?? [];
   const testCustomer = testCustomerId ? customersById.get(testCustomerId) : undefined;
+  const savedTemplates = query.data?.templates;
+
+  useEffect(() => {
+    setPostVisitDraft(savedTemplates?.post_visit_message || DEFAULT_POST_VISIT_MESSAGE);
+    setInactiveDraft(savedTemplates?.inactive_message || DEFAULT_INACTIVE_MESSAGE);
+  }, [savedTemplates?.post_visit_message, savedTemplates?.inactive_message, workspaceId]);
 
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -153,8 +168,10 @@ export default function RemindersScreen() {
       Alert.alert('Phone number missing', 'Add a phone number to this customer before sending a message.');
       return;
     }
-    const days = reminder.reminder_type === 'post_visit' ? 7 : 30;
-    const message = messageFor(customer.name, businessName, days);
+    const template = reminder.reminder_type === 'post_visit'
+      ? (savedTemplates?.post_visit_message || DEFAULT_POST_VISIT_MESSAGE)
+      : (savedTemplates?.inactive_message || DEFAULT_INACTIVE_MESSAGE);
+    const message = messageFor(template, customer.name, businessName);
     const url = channel === 'whatsapp'
       ? `https://wa.me/${phoneForWhatsApp(customer.phone)}?text=${encodeURIComponent(message)}`
       : `sms:${customer.phone.replace(/[^+0-9]/g, '')}?body=${encodeURIComponent(message)}`;
@@ -170,7 +187,7 @@ export default function RemindersScreen() {
       Alert.alert('Phone number missing', 'Add a phone number to this customer before testing messages.');
       return;
     }
-    const message = messageFor(customer.name, businessName, 7);
+    const message = messageFor(savedTemplates?.post_visit_message || DEFAULT_POST_VISIT_MESSAGE, customer.name, businessName);
     const url = channel === 'whatsapp'
       ? `https://wa.me/${phoneForWhatsApp(customer.phone)}?text=${encodeURIComponent(message)}`
       : `sms:${customer.phone.replace(/[^+0-9]/g, '')}?body=${encodeURIComponent(message)}`;
@@ -178,6 +195,31 @@ export default function RemindersScreen() {
       await Linking.openURL(url);
     } catch {
       Alert.alert('Could not open messaging app', channel === 'whatsapp' ? 'WhatsApp may not be installed. Try SMS instead.' : 'No SMS app is available on this device.');
+    }
+  }
+
+  async function saveMessageTemplates() {
+    if (!workspaceId) return;
+    if (!postVisitDraft.trim() || !inactiveDraft.trim()) {
+      Alert.alert('Message required', 'Both reminder messages must contain some text.');
+      return;
+    }
+    setSavingTemplates(true);
+    try {
+      const { error } = await supabase.from('customer_reminder_templates').upsert({
+        workspace_id: workspaceId,
+        post_visit_message: postVisitDraft.trim(),
+        inactive_message: inactiveDraft.trim(),
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'workspace_id' });
+      if (error) throw error;
+      await queryClient.invalidateQueries({ queryKey: ['customer-reminders', workspaceId] });
+      setTemplatesVisible(false);
+      Alert.alert('Saved', 'Your reminder messages will now be used for this workspace.');
+    } catch (error) {
+      Alert.alert('Could not save messages', error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setSavingTemplates(false);
     }
   }
 
@@ -219,6 +261,9 @@ export default function RemindersScreen() {
             <Text style={[styles.title, { color: colors.text }]}>Customer reminders</Text>
             <Text style={[styles.subtitle, { color: colors.mutedText }]}>Follow up and bring customers back.</Text>
           </View>
+          <Pressable onPress={() => setTemplatesVisible(true)} style={[styles.testButton, { borderColor: colors.primary }]}>
+            <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>Message text</Text>
+          </Pressable>
           {__DEV__ ? (
             <Pressable onPress={() => setTestPickerVisible(true)} style={[styles.testButton, { borderColor: colors.primary }]}>
               <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>＋ Test</Text>
@@ -332,6 +377,48 @@ export default function RemindersScreen() {
           );
         })}
       </ScrollView>
+      <Modal visible={templatesVisible} transparent animationType="fade" onRequestClose={() => setTemplatesVisible(false)}>
+        <View style={styles.testModalBackdrop}>
+          <View style={[styles.testModal, { backgroundColor: colors.surface, borderColor: colors.border, maxHeight: '88%' }]}>
+            <View style={styles.cardTop}>
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={[styles.customerName, { color: colors.text }]}>Your reminder messages</Text>
+                <Text style={[styles.subtitle, { color: colors.mutedText }]}>Saved for this workspace and used in WhatsApp and SMS.</Text>
+              </View>
+              <Pressable onPress={() => setTemplatesVisible(false)}><Text style={{ color: colors.mutedText, fontSize: 24 }}>×</Text></Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled">
+              <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800', marginBottom: 6 }}>7-day revisit message</Text>
+              <TextInput
+                value={postVisitDraft}
+                onChangeText={setPostVisitDraft}
+                multiline
+                textAlignVertical="top"
+                style={[styles.templateInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
+                placeholderTextColor={colors.mutedText}
+              />
+              <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800', marginTop: 12, marginBottom: 6 }}>30-day inactive message</Text>
+              <TextInput
+                value={inactiveDraft}
+                onChangeText={setInactiveDraft}
+                multiline
+                textAlignVertical="top"
+                style={[styles.templateInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
+                placeholderTextColor={colors.mutedText}
+              />
+              <Text style={[styles.subtitle, { color: colors.mutedText, marginTop: 10 }]}>Available placeholders: {'{{customer_name}}'}, {'{{business_name}}'}, {'{{website_url}}'}. The website placeholder is blank if no valid website URL is configured.</Text>
+            </ScrollView>
+            <View style={styles.actions}>
+              <Pressable onPress={() => { setPostVisitDraft(DEFAULT_POST_VISIT_MESSAGE); setInactiveDraft(DEFAULT_INACTIVE_MESSAGE); }} style={[styles.action, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}>
+                <Text style={{ color: colors.text, fontSize: 11, fontWeight: '800' }}>Restore defaults</Text>
+              </Pressable>
+              <Pressable disabled={savingTemplates} onPress={() => void saveMessageTemplates()} style={[styles.action, { backgroundColor: colors.primary }, savingTemplates && { opacity: 0.5 }]}>
+                {savingTemplates ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.actionText}>Save messages</Text>}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
       {__DEV__ ? (
         <Modal visible={testPickerVisible} transparent animationType="fade" onRequestClose={() => setTestPickerVisible(false)}>
           <View style={styles.testModalBackdrop}>
@@ -371,6 +458,7 @@ const styles = StyleSheet.create({
   testModalBackdrop: { flex: 1, backgroundColor: '#00000088', justifyContent: 'center', padding: 22 },
   testModal: { maxHeight: '75%', borderWidth: 1, borderRadius: 16, padding: 16, gap: 12 },
   testCustomerRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, gap: 10 },
+  templateInput: { minHeight: 132, borderWidth: 1, borderRadius: 10, padding: 11, fontSize: 12, lineHeight: 18 },
   title: { fontSize: 23, fontWeight: '800' },
   subtitle: { fontSize: 11, lineHeight: 17 },
   stats: { flexDirection: 'row', gap: 10 },
