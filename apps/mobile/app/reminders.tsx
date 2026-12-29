@@ -125,14 +125,6 @@ export default function RemindersScreen() {
           : { status: 'skipped', skip_reason: 'Skipped by workspace user', updated_at: now.toISOString() };
       const { error } = await supabase.from('customer_reminders').update(patch).eq('id', reminder.id).eq('workspace_id', workspaceId);
       if (error) throw error;
-      const { error: eventError } = await supabase.from('customer_reminder_events').insert({
-        workspace_id: workspaceId,
-        reminder_id: reminder.id,
-        actor_user_id: userId,
-        event_type: action,
-        channel: action === 'contacted' ? channel ?? null : null,
-      });
-      if (eventError) throw eventError;
       await queryClient.invalidateQueries({ queryKey: ['customer-reminders', workspaceId] });
     } catch (error) {
       Alert.alert('Could not update reminder', error instanceof Error ? error.message : 'Please try again.');
