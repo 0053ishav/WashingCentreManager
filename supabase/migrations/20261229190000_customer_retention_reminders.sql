@@ -141,7 +141,7 @@ create policy "Workspace members create reminder events"
     and actor_user_id = (auth.jwt() ->> 'sub')
     and exists (
       select 1 from public.customer_reminders r
-      where r.id = reminder_id and r.workspace_id = workspace_id
+      where r.id = reminder_id and r.workspace_id = customer_reminder_events.workspace_id
     )
   );
 
