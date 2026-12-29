@@ -73,6 +73,51 @@ create table if not exists public.customer_reminder_events (
   created_at timestamptz not null default now()
 );
 
+create or replace function public.log_customer_reminder_event()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  v_event_type text;
+begin
+  if tg_op = 'INSERT' then
+    v_event_type := 'created';
+  elsif old.status is distinct from new.status then
+    v_event_type := case new.status
+      when 'contacted' then 'contacted'
+      when 'snoozed' then 'snoozed'
+      when 'skipped' then 'skipped'
+      when 'cancelled' then 'cancelled'
+      when 'due' when old.status = 'snoozed' then 'reopened'
+      else null
+    end;
+  else
+    return new;
+  end if;
+
+  if v_event_type is not null then
+    insert into public.customer_reminder_events (
+      workspace_id, reminder_id, actor_user_id, event_type, channel, note
+    ) values (
+      new.workspace_id,
+      new.id,
+      coalesce(auth.jwt() ->> 'sub', 'system'),
+      v_event_type,
+      new.contact_channel,
+      new.skip_reason
+    );
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists customer_reminder_audit_trigger on public.customer_reminders;
+create trigger customer_reminder_audit_trigger
+  after insert or update of status on public.customer_reminders
+  for each row execute function public.log_customer_reminder_event();
+
 create index if not exists customer_reminder_events_reminder_idx
   on public.customer_reminder_events(workspace_id, reminder_id, created_at desc);
 
@@ -155,7 +200,7 @@ revoke insert, update, delete on public.customer_reminders from authenticated;
 grant update (status, contacted_at, contacted_by, contact_channel, snoozed_until, skip_reason, updated_at)
   on public.customer_reminders to authenticated;
 
-grant select, insert on public.customer_reminder_events to authenticated;
+grant select on public.customer_reminder_events to authenticated;
 
 -- Runs from Supabase Cron (database-side); it never sends customer messages.
 create or replace function public.process_customer_reminders()
