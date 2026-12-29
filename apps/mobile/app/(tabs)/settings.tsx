@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAppTheme, type ThemePreference } from '@/theme';
@@ -11,6 +11,8 @@ const OPTIONS: { value: ThemePreference; label: string; description: string }[] 
 
 export default function SettingsScreen() {
   const { colors, preference, setPreference } = useAppTheme();
+  const appWebsiteUrl = process.env.EXPO_PUBLIC_APP_WEBSITE_URL?.trim();
+  const hasValidAppWebsiteUrl = Boolean(appWebsiteUrl && /^https:\/\//i.test(appWebsiteUrl));
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
@@ -47,6 +49,17 @@ export default function SettingsScreen() {
           );
         })}
       </View>
+
+      {hasValidAppWebsiteUrl ? (
+        <Pressable
+          accessibilityRole="link"
+          onPress={() => void Linking.openURL(appWebsiteUrl!)}
+          style={[styles.websiteLink, { backgroundColor: colors.surface, borderColor: colors.border }]}
+        >
+          <Text style={[styles.websiteLabel, { color: colors.text }]}>Washing Centre Manager website</Text>
+          <Text style={[styles.websiteAction, { color: colors.primary }]}>Visit website ↗</Text>
+        </Pressable>
+      ) : null}
     </View>
     </SafeAreaView>
   );
