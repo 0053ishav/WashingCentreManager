@@ -1,4 +1,5 @@
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAppTheme, type ThemePreference } from '@/theme';
@@ -9,7 +10,8 @@ const OPTIONS: { value: ThemePreference; label: string; description: string }[] 
   { value: 'dark', label: 'Dark', description: 'Always use the dark theme.' },
 ];
 
-export default function SettingsScreen() {
+export default function AppearanceScreen() {
+  const router = useRouter();
   const { colors, preference, setPreference } = useAppTheme();
   const appWebsiteUrl = process.env.EXPO_PUBLIC_APP_WEBSITE_URL?.trim();
   const hasValidAppWebsiteUrl = Boolean(appWebsiteUrl && /^https?:\/\//i.test(appWebsiteUrl));
@@ -17,8 +19,17 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <Text style={[styles.title, { color: colors.text }]}>Settings</Text>
-      <Text style={[styles.sectionTitle, { color: colors.text }]}>Appearance</Text>
+      <View style={styles.navigationHeader}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/more')}
+          style={[styles.backButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
+        >
+          <Text style={[styles.backIcon, { color: colors.text }]}>‹</Text>
+        </Pressable>
+        <Text style={[styles.title, { color: colors.text }]}>Appearance</Text>
+      </View>
       <Text style={[styles.subtitle, { color: colors.mutedText }]}>
         Choose how Car Wash Manager looks on this device.
       </Text>
@@ -67,7 +78,10 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 16, gap: 12 },
-  title: { fontSize: 24, fontWeight: '800', marginBottom: 8 },
+  navigationHeader: { flexDirection: 'row', alignItems: 'center', gap: 13, marginBottom: 8 },
+  backButton: { width: 42, height: 42, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  backIcon: { fontSize: 32, lineHeight: 34, marginTop: -4 },
+  title: { fontSize: 24, fontWeight: '800' },
   sectionTitle: { fontSize: 15, fontWeight: '800' },
   subtitle: { fontSize: 11, lineHeight: 17 },
   options: { borderWidth: 1, borderRadius: 12, overflow: 'hidden', marginTop: 8 },
