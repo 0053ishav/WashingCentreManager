@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
@@ -10,6 +10,7 @@ function formatVisitDate(value: string) {\n  return new Date(value).toLocaleDate
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const supabase = useSupabase();
+  const queryClient = useQueryClient();
   const { activeMembership } = useWorkspace();
   const { colors } = useAppTheme();
   const workspaceId = activeMembership?.workspace_id;
@@ -43,6 +44,18 @@ function formatVisitDate(value: string) {\n  return new Date(value).toLocaleDate
       for (const wash of linked) byId.set(wash.id, wash);
       const washes = Array.from(byId.values()).sort((a,b) => new Date(b.created_at).getTime()-new Date(a.created_at).getTime());
       return { customer: customerResult.data, vehicles, washes };
+    },
+  });
+
+  const reminderPreferenceQuery = useQuery({
+    queryKey: ['customer-reminder-preference', workspaceId, id],
+    enabled: Boolean(workspaceId && id),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('customer_reminder_preferences')
+        .select('reminders_enabled, opted_out_at, preferred_channel')
+        .eq('workspace_id', workspaceId!).eq('customer_id', id!).maybeSingle();
+      if (error) throw error;
+      return data;
     },
   });
 
@@ -89,6 +102,32 @@ function formatVisitDate(value: string) {\n  return new Date(value).toLocaleDate
           <Text style={[styles.sub,{color:colors.mutedText}]}>
             {query.data.washes.filter(w => w.status === 'completed').length} completed visits · {remindersQuery.data?.filter(r => ['scheduled','due','snoozed'].includes(r.status)).length ?? 0} active reminders
           </Text>
+          <Text style={[styles.sub,{color:colors.mutedText}]}>
+            {reminderPreferenceQuery.data?.reminders_enabled === false || reminderPreferenceQuery.data?.opted_out_at ? 'Customer reminders are paused.' : 'Customer reminders are enabled by default.'}
+          </Text>
+          <Pressable onPress={async () => {
+            if (!workspaceId || !id) return;
+            const enabled = reminderPreferenceQuery.data?.reminders_enabled !== false && !reminderPreferenceQuery.data?.opted_out_at;
+            const { error } = await supabase.from('customer_reminder_preferences').upsert({
+              workspace_id: workspaceId,
+              customer_id: id,
+              reminders_enabled: !enabled,
+              opted_out_at: enabled ? new Date().toISOString() : null,
+              updated_at: new Date().toISOString(),
+            }, { onConflict: 'customer_id' });
+            if (error) {
+              Alert.alert('Could not update reminder preference', error.message);
+              return;
+            }
+            await Promise.all([
+              queryClient.invalidateQueries({ queryKey: ['customer-reminder-preference', workspaceId, id] }),
+              queryClient.invalidateQueries({ queryKey: ['customer-reminders', workspaceId] }),
+            ]);
+          }}>
+            <Text style={{color: reminderPreferenceQuery.data?.reminders_enabled === false || reminderPreferenceQuery.data?.opted_out_at ? colors.primary : colors.danger,fontSize:12,fontWeight:'800'}}>
+              {reminderPreferenceQuery.data?.reminders_enabled === false || reminderPreferenceQuery.data?.opted_out_at ? 'Enable reminders' : 'Pause reminders'}
+            </Text>
+          </Pressable>
           {remindersQuery.isError ? <Text style={{color:colors.danger,fontSize:11}}>Reminder history is temporarily unavailable.</Text> : null}
           {(remindersQuery.data ?? []).slice(0,3).map(reminder => (
             <View key={reminder.id} style={{flexDirection:'row',justifyContent:'space-between',gap:8}}>
