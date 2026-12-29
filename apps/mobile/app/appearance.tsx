@@ -1,4 +1,4 @@
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -13,8 +13,6 @@ const OPTIONS: { value: ThemePreference; label: string; description: string }[] 
 export default function AppearanceScreen() {
   const router = useRouter();
   const { colors, preference, setPreference } = useAppTheme();
-  const appWebsiteUrl = process.env.EXPO_PUBLIC_APP_WEBSITE_URL?.trim();
-  const hasValidAppWebsiteUrl = Boolean(appWebsiteUrl && /^https?:\/\//i.test(appWebsiteUrl));
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
@@ -61,16 +59,6 @@ export default function AppearanceScreen() {
         })}
       </View>
 
-      {hasValidAppWebsiteUrl ? (
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => void Linking.openURL(appWebsiteUrl!)}
-          style={[styles.websiteLink, { backgroundColor: colors.surface, borderColor: colors.border }]}
-        >
-          <Text style={[styles.websiteLabel, { color: colors.text }]}>Washing Centre Manager website</Text>
-          <Text style={[styles.websiteAction, { color: colors.primary }]}>Visit website ↗</Text>
-        </Pressable>
-      ) : null}
     </View>
     </SafeAreaView>
   );
@@ -91,7 +79,4 @@ const styles = StyleSheet.create({
   description: { fontSize: 13, lineHeight: 18 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   radioSelected: { width: 10, height: 10, borderRadius: 5 },
-  websiteLink: { minHeight: 52, borderWidth: 1, borderRadius: 12, marginTop: 'auto', paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  websiteLabel: { fontSize: 13, fontWeight: '700' },
-  websiteAction: { fontSize: 12, fontWeight: '800' },
 });
