@@ -315,8 +315,7 @@ revoke all on function public.log_customer_reminder_event() from public, anon, a
 -- Seed reminders for existing completed washes immediately; the scheduled job maintains them afterwards.
 select public.process_customer_reminders();
 
--- Supabase-managed Postgres supports pg_cron. Run shortly after local midnight
--- in India (03:15 UTC = 08:45 Asia/Kolkata).
+-- Run hourly at minute 15 so a due reminder appears within at most about one hour.
 create extension if not exists pg_cron with schema pg_catalog;
 do $$
 begin
@@ -326,7 +325,7 @@ begin
   end if;
   perform cron.schedule(
     'wcm-process-customer-reminders',
-    '15 3 * * *',
+    '15 * * * *',
     'select public.process_customer_reminders();'
   );
 end;
