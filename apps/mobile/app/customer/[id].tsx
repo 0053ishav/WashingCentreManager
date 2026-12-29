@@ -6,7 +6,11 @@ import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
 import { useAppTheme } from '@/theme';
 
-function formatVisitDate(value: string) {\n  return new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });\n}\n\nexport default function CustomerHistoryScreen() {
+function formatVisitDate(value: string) {
+  return new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+export default function CustomerHistoryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const supabase = useSupabase();
