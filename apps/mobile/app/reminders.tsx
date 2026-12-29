@@ -44,7 +44,7 @@ function formatDate(value: string) {
 
 function messageFor(name: string, businessName: string, days: number) {
   const configuredWebsite = process.env.EXPO_PUBLIC_WEBSITE_URL?.trim();
-  const websiteLine = configuredWebsite && /^https?:\\/\\//i.test(configuredWebsite)
+  const websiteLine = configuredWebsite && (configuredWebsite.toLowerCase().startsWith('https://') || configuredWebsite.toLowerCase().startsWith('http://'))
     ? '\n\nExplore our services: ' + configuredWebsite
     : '';
   const greeting = 'Hello ' + name + ' 👋';
