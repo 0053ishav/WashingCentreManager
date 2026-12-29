@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSupabase } from '@/providers/supabase-provider';
 import { useWorkspace } from '@/providers/workspace-provider';
@@ -18,6 +18,26 @@ export default function CustomerHistoryScreen() {
   const { activeMembership } = useWorkspace();
   const { colors } = useAppTheme();
   const workspaceId = activeMembership?.workspace_id;
+  const businessName = activeMembership?.workspace.name ?? 'our washing centre';
+
+  async function openDevTestMessage(channel: 'whatsapp' | 'sms') {
+    const customer = query.data?.customer;
+    if (!customer?.phone) {
+      Alert.alert('Phone number missing', 'Add a phone number to this customer first.');
+      return;
+    }
+    const message = `Hello ${customer.name}! This is a quick message from ${businessName}. We would love to see you again for your next vehicle wash. Thank you!`;
+    const digits = customer.phone.replace(/\\D/g, '');
+    const whatsappPhone = digits.length === 11 && digits.startsWith('0') ? digits.slice(1) : digits.length === 10 ? '91' + digits : digits;
+    const url = channel === 'whatsapp'
+      ? `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(message)}`
+      : `sms:${customer.phone.replace(/[^+0-9]/g, '')}?body=${encodeURIComponent(message)}`;
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert('Could not open messaging app', channel === 'whatsapp' ? 'WhatsApp may not be installed. Try SMS instead.' : 'No SMS app is available on this device.');
+    }
+  }
 
   const query = useQuery({
     queryKey: ['customer-history', workspaceId, id],
@@ -91,6 +111,16 @@ export default function CustomerHistoryScreen() {
           <Text style={{color:colors.primary,fontSize:11,fontWeight:'900'}}>{query.data.customer ? 'C-' + String(query.data.customer.customer_number).padStart(4,'0') : ''}</Text>
           <Text style={[styles.name,{color:colors.text}]}>{query.data.customer?.name ?? 'Customer not found'}</Text>
           <Text style={[styles.sub,{color:colors.mutedText}]}>{query.data.customer?.phone || 'No phone number'}</Text>
+          {__DEV__ && query.data.customer?.phone ? (
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 7 }}>
+              <Pressable onPress={() => void openDevTestMessage('whatsapp')} style={{ backgroundColor: '#16875B', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 9 }}>
+                <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>Dev: Test WhatsApp</Text>
+              </Pressable>
+              <Pressable onPress={() => void openDevTestMessage('sms')} style={{ backgroundColor: colors.primary, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 9 }}>
+                <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>Dev: Test SMS</Text>
+              </Pressable>
+            </View>
+          ) : null}
           <Text style={[styles.sub,{color:colors.mutedText}]}>{query.data.vehicles.length} saved vehicles · {query.data.washes.length} visits</Text>
         </View>
         <View style={[styles.card,{backgroundColor:colors.surface,borderColor:colors.border}]}>
