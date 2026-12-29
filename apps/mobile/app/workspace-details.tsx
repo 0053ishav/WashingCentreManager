@@ -149,7 +149,7 @@ export default function WorkspaceDetailsScreen() {
             editable={isOwner}
             keyboardType="url"
             maxLength={253}
-            onChangeText={setWebsiteDomain}
+            onChangeText={(value) => setWebsiteDomain(value.trim().replace(/^https?:\/\//i, ''))}
             value={websiteDomain}
             placeholder="yourbusiness.com"
             placeholderTextColor={colors.mutedText}
