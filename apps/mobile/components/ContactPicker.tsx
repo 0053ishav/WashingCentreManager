@@ -49,12 +49,29 @@ export function ContactPicker({ visible, onClose, onSelect }: ContactPickerProps
             contact.getPhones(),
           ]);
 
+          // Android contacts can expose the same number more than once (for
+          // example, through duplicated phone entries or differently formatted
+          // values). Keep the first display value and deduplicate by digits.
+          const seenPhoneNumbers = new Set<string>();
+          const phoneNumbers = phones
+            .map((item) => item.number?.trim() ?? '')
+            .filter((number) => {
+              if (!number) return false;
+              let canonical = number.replace(/\\D/g, '');
+              if (canonical.length === 12 && canonical.startsWith('91')) {
+                canonical = canonical.slice(2);
+              } else if (canonical.length === 11 && canonical.startsWith('0')) {
+                canonical = canonical.slice(1);
+              }
+              if (!canonical || seenPhoneNumbers.has(canonical)) return false;
+              seenPhoneNumbers.add(canonical);
+              return true;
+            });
+
           return {
             id: contact.id || String(index),
             name: name?.trim() || 'Unnamed contact',
-            phoneNumbers: phones
-              .map((item) => item.number?.trim() ?? '')
-              .filter(Boolean),
+            phoneNumbers,
           };
         }));
         if (!active) return;
