@@ -204,7 +204,10 @@ $$;
 
 revoke all on function public.process_customer_reminders() from public, anon, authenticated;
 
--- Seed reminders for existing completed washes immediately; the scheduled job maintains them afterwards.\nselect public.process_customer_reminders();\n\n-- Supabase-managed Postgres supports pg_cron. Run shortly after local midnight
+-- Seed reminders for existing completed washes immediately; the scheduled job maintains them afterwards.
+select public.process_customer_reminders();
+
+-- Supabase-managed Postgres supports pg_cron. Run shortly after local midnight
 -- in India (03:15 UTC = 08:45 Asia/Kolkata).
 create extension if not exists pg_cron with schema pg_catalog;
 do $$
