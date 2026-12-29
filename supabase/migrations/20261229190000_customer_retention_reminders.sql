@@ -83,14 +83,50 @@ alter table public.customer_reminder_events enable row level security;
 drop policy if exists "Workspace members manage customer reminder preferences" on public.customer_reminder_preferences;
 create policy "Workspace members manage customer reminder preferences"
   on public.customer_reminder_preferences for all to authenticated
-  using (public.wcm_has_workspace_access(workspace_id))
-  with check (public.wcm_has_workspace_access(workspace_id));
+  using (
+    public.wcm_has_workspace_access(workspace_id)
+    and exists (
+      select 1 from public.customers c
+      where c.id = customer_id and c.workspace_id = workspace_id
+    )
+  )
+  with check (
+    public.wcm_has_workspace_access(workspace_id)
+    and exists (
+      select 1 from public.customers c
+      where c.id = customer_id and c.workspace_id = workspace_id
+    )
+  );
 
 drop policy if exists "Workspace members manage customer reminders" on public.customer_reminders;
-create policy "Workspace members manage customer reminders"
-  on public.customer_reminders for all to authenticated
-  using (public.wcm_has_workspace_access(workspace_id))
-  with check (public.wcm_has_workspace_access(workspace_id));
+drop policy if exists "Workspace members read customer reminders" on public.customer_reminders;
+drop policy if exists "Workspace members update customer reminders" on public.customer_reminders;
+create policy "Workspace members read customer reminders"
+  on public.customer_reminders for select to authenticated
+  using (
+    public.wcm_has_workspace_access(workspace_id)
+    and exists (
+      select 1 from public.customers c
+      where c.id = customer_id and c.workspace_id = workspace_id
+    )
+  );
+create policy "Workspace members update customer reminders"
+  on public.customer_reminders for update to authenticated
+  using (
+    public.wcm_has_workspace_access(workspace_id)
+    and exists (
+      select 1 from public.customers c
+      where c.id = customer_id and c.workspace_id = workspace_id
+    )
+  )
+  with check (
+    public.wcm_has_workspace_access(workspace_id)
+    and exists (
+      select 1 from public.customers c
+      where c.id = customer_id and c.workspace_id = workspace_id
+    )
+    and (contacted_by is null or contacted_by = (auth.jwt() ->> 'sub'))
+  );
 
 drop policy if exists "Workspace members read reminder events" on public.customer_reminder_events;
 create policy "Workspace members read reminder events"
@@ -103,10 +139,22 @@ create policy "Workspace members create reminder events"
   with check (
     public.wcm_has_workspace_access(workspace_id)
     and actor_user_id = (auth.jwt() ->> 'sub')
+    and exists (
+      select 1 from public.customer_reminders r
+      where r.id = reminder_id and r.workspace_id = workspace_id
+    )
   );
 
-grant select, insert, update, delete on public.customer_reminder_preferences to authenticated;
-grant select, insert, update, delete on public.customer_reminders to authenticated;
+grant select, insert on public.customer_reminder_preferences to authenticated;
+revoke update, delete on public.customer_reminder_preferences from authenticated;
+grant update (reminders_enabled, preferred_channel, opted_out_at, consent_recorded_at, notes, updated_at)
+  on public.customer_reminder_preferences to authenticated;
+
+grant select on public.customer_reminders to authenticated;
+revoke insert, update, delete on public.customer_reminders from authenticated;
+grant update (status, contacted_at, contacted_by, contact_channel, snoozed_until, skip_reason, updated_at)
+  on public.customer_reminders to authenticated;
+
 grant select, insert on public.customer_reminder_events to authenticated;
 
 -- Runs from Supabase Cron (database-side); it never sends customer messages.
