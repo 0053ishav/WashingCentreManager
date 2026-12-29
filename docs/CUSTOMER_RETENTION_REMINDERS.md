@@ -6,7 +6,7 @@ This feature adds free-first customer follow-up workflows to Washing Centre Mana
 
 - A 7-day post-visit reminder after a completed wash.
 - A 30-day inactive-customer reminder after the latest completed wash.
-- A daily Supabase Cron job that materializes due reminders.
+- A hourly Supabase Cron job that materializes due reminders.
 - Shared reminders for the workspace owner and manager.
 - WhatsApp click-to-chat and native SMS composer with pre-filled text.
 - Explicit contacted, snoozed and skipped actions.
@@ -25,7 +25,7 @@ The database processor uses the latest completed, non-deleted wash for each cust
 
 A later completed wash cancels pending reminders tied to the previous wash. A unique constraint prevents duplicate reminders when the daily job runs more than once. The processor also seeds reminders for existing completed wash history when the migration is applied.
 
-The scheduler runs at 03:15 UTC (08:45 Asia/Kolkata) daily. If the centre's business timezone changes, update the cron schedule deliberately.
+The scheduler runs hourly at minute 15, so a newly due reminder is normally materialized within about one hour. The schedule uses UTC and does not depend on the centre's local timezone.
 
 ## Database objects
 
