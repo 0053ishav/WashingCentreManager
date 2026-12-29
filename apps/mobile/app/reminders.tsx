@@ -261,7 +261,7 @@ export default function RemindersScreen() {
             <Text style={[styles.title, { color: colors.text }]}>Customer reminders</Text>
             <Text style={[styles.subtitle, { color: colors.mutedText }]}>Follow up and bring customers back.</Text>
           </View>
-          <Pressable onPress={() => setTemplatesVisible(true)} style={[styles.testButton, { borderColor: colors.primary }]}>
+          <Pressable disabled={query.isPending} onPress={() => setTemplatesVisible(true)} style={[styles.testButton, { borderColor: colors.primary }, query.isPending && { opacity: 0.5 }]}>
             <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>Message text</Text>
           </Pressable>
           {__DEV__ ? (
@@ -393,6 +393,7 @@ export default function RemindersScreen() {
                 value={postVisitDraft}
                 onChangeText={setPostVisitDraft}
                 multiline
+                maxLength={3000}
                 textAlignVertical="top"
                 style={[styles.templateInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
                 placeholderTextColor={colors.mutedText}
