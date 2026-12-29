@@ -107,9 +107,8 @@ function RootLayoutNav() {
   const updateCheckInFlight = useRef(false);
 
   useEffect(() => {
-    if (__DEV__) return;
-
     const checkForPlayUpdate = async () => {
+      if (__DEV__) return;
       if (updateCheckInFlight.current) return;
       updateCheckInFlight.current = true;
 
@@ -204,6 +203,7 @@ function RootLayoutNav() {
       if (state !== 'active') return;
 
       void checkForPlayUpdate();
+      void checkForCustomerReminders();
 
       // Revalidate access before refreshing workspace-scoped data.
       void (async () => {
