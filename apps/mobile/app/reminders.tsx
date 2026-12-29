@@ -48,12 +48,12 @@ const DEFAULT_INACTIVE_MESSAGE = 'We hope you are doing well. It has been a litt
 
 type ReminderTemplates = { post_visit_message: string; inactive_message: string };
 
-function messageFor(template: string, name: string, businessName: string) {
-  const configuredWebsite = process.env.EXPO_PUBLIC_WEBSITE_URL?.trim();
-  const websiteUrl = configuredWebsite && (configuredWebsite.toLowerCase().startsWith('https://') || configuredWebsite.toLowerCase().startsWith('http://'))
+function messageFor(template: string, name: string, businessName: string, websiteUrl: string | null) {
+  const configuredWebsite = websiteUrl?.trim();
+  const websiteLine = configuredWebsite && /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(configuredWebsite)
     ? '\n\nExplore our services: ' + configuredWebsite
     : '';
-  return ('Hello ' + name + ' 👋\n\n' + template.trim() + '\n\nWarm regards,\n' + businessName + websiteUrl)
+  return ('Hello ' + name + ' 👋\n\n' + template.trim() + '\n\nWarm regards,\n' + businessName + websiteLine)
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
@@ -171,7 +171,7 @@ export default function RemindersScreen() {
     const template = reminder.reminder_type === 'post_visit'
       ? (savedTemplates?.post_visit_message || DEFAULT_POST_VISIT_MESSAGE)
       : (savedTemplates?.inactive_message || DEFAULT_INACTIVE_MESSAGE);
-    const message = messageFor(template, customer.name, businessName);
+    const message = messageFor(template, customer.name, businessName, activeMembership?.workspace.website_url ?? null);
     const url = channel === 'whatsapp'
       ? `https://wa.me/${phoneForWhatsApp(customer.phone)}?text=${encodeURIComponent(message)}`
       : `sms:${customer.phone.replace(/[^+0-9]/g, '')}?body=${encodeURIComponent(message)}`;
@@ -187,7 +187,7 @@ export default function RemindersScreen() {
       setAppAlert({ title: 'Phone number missing', message: 'Add a phone number to this customer before testing messages.', variant: 'warning' });
       return;
     }
-    const message = messageFor(savedTemplates?.post_visit_message || DEFAULT_POST_VISIT_MESSAGE, customer.name, businessName);
+    const message = messageFor(savedTemplates?.post_visit_message || DEFAULT_POST_VISIT_MESSAGE, customer.name, businessName, activeMembership?.workspace.website_url ?? null);
     const url = channel === 'whatsapp'
       ? `https://wa.me/${phoneForWhatsApp(customer.phone)}?text=${encodeURIComponent(message)}`
       : `sms:${customer.phone.replace(/[^+0-9]/g, '')}?body=${encodeURIComponent(message)}`;
