@@ -33,6 +33,7 @@ const FILTERS = [
 
 function phoneForWhatsApp(value: string) {
   let digits = value.replace(/\D/g, '');
+  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
   if (digits.length === 10) digits = '91' + digits;
   return digits;
 }
