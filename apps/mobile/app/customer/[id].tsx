@@ -97,7 +97,7 @@ export default function CustomerHistoryScreen() {
           <Text style={[styles.section,{color:colors.text, marginTop:0}]}>Customer retention</Text>
           <Text style={[styles.sub,{color:colors.mutedText}]}>
             {(() => {
-              const lastVisit = query.data.washes.find(w => w.status === 'completed');
+              const lastVisit = query.data.washes.filter(w => w.status === 'completed').sort((a, b) => new Date(b.completed_at ?? b.created_at).getTime() - new Date(a.completed_at ?? a.created_at).getTime())[0];
               if (!lastVisit) return 'No completed wash recorded yet.';
               const days = Math.max(0, Math.floor((Date.now() - new Date(lastVisit.completed_at ?? lastVisit.created_at).getTime()) / 86400000));
               return `Last completed visit: ${days === 0 ? 'today' : `${days} days ago`} · ${formatVisitDate(lastVisit.completed_at ?? lastVisit.created_at)}`;
