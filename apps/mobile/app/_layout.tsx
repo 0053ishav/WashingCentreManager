@@ -13,15 +13,18 @@ import {
 } from 'expo-router';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState, ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as SecureStore from 'expo-secure-store';
 import 'react-native-reanimated';
 
 import { AppThemeProvider, useAppTheme } from '@/theme';
 import { SupabaseProvider } from '@/providers/supabase-provider';
 import { WorkspaceProvider, useWorkspace } from '@/providers/workspace-provider';
 import { PendingInvitationProvider, usePendingInvitation } from '@/providers/pending-invitation-provider';
+import { AppAlert, type AppAlertConfig } from '@/components/AppAlert';
+import PlayUpdates from '@/modules/play-updates/src';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -96,10 +99,73 @@ function RootLayoutNav() {
   const segments = useSegments();
   const router = useRouter();
   const firstSegment = segments[0] as string | undefined;
+  const [updateAlert, setUpdateAlert] = useState<AppAlertConfig | null>(null);
+  const updateCheckInFlight = useRef(false);
 
   useEffect(() => {
+    if (__DEV__) return;
+
+    const checkForPlayUpdate = async () => {
+      if (updateCheckInFlight.current) return;
+      updateCheckInFlight.current = true;
+
+      try {
+        const update = await PlayUpdates.checkForUpdate();
+        if (!update.updateAvailable || !update.storeVersion || !update.flexibleAllowed) return;
+
+        const storeVersion = String(update.storeVersion);
+        const dismissedVersion = await SecureStore.getItemAsync('wcm.dismissedPlayUpdateVersion');
+        if (dismissedVersion === storeVersion) return;
+
+        setUpdateAlert({
+          title: 'New version available',
+          message: 'A newer version of Washing Centre Manager is available on Google Play. Update now to get the latest improvements.',
+          variant: 'info',
+          buttons: [
+            {
+              text: 'Later',
+              style: 'cancel',
+              onPress: () => {
+                void SecureStore.setItemAsync('wcm.dismissedPlayUpdateVersion', storeVersion);
+              },
+            },
+            {
+              text: 'Update now',
+              onPress: () => {
+                void PlayUpdates.startFlexibleUpdate().then((started) => {
+                  if (!started) {
+                    setUpdateAlert({
+                      title: 'Unable to start update',
+                      message: 'Google Play could not start the update. Please try again later.',
+                      variant: 'warning',
+                    });
+                  }
+                }).catch((error) => {
+                  console.warn('Could not start Google Play update:', error);
+                  setUpdateAlert({
+                    title: 'Unable to start update',
+                    message: 'Google Play could not start the update. Please try again later.',
+                    variant: 'warning',
+                  });
+                });
+              },
+            },
+          ],
+        });
+      } catch (error) {
+        // Update checks must never prevent the app from opening.
+        console.warn('Google Play update check failed:', error);
+      } finally {
+        updateCheckInFlight.current = false;
+      }
+    };
+
+    void checkForPlayUpdate();
+
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
+
+      void checkForPlayUpdate();
 
       // Revalidate access before refreshing workspace-scoped data.
       void (async () => {
@@ -207,6 +273,7 @@ function RootLayoutNav() {
   return (
     <RouterThemeProvider value={routerTheme}>
       <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
+      <AppAlert alert={updateAlert} onDismiss={() => setUpdateAlert(null)} />
       <Stack
         screenOptions={{
           headerShown: false,
