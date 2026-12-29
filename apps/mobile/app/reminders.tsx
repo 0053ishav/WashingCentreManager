@@ -53,9 +53,9 @@ function messageFor(template: string, name: string, businessName: string) {
     ? 'Explore our services: ' + configuredWebsite
     : '';
   return template
-    .replace(/\{\{customer_name\}\}/g, name)
-    .replace(/\{\{business_name\}\}/g, businessName)
-    .replace(/\{\{website_url\}\}/g, websiteUrl)
+    .replace(/\{\{customer_name\}\}/g, () => name)
+    .replace(/\{\{business_name\}\}/g, () => businessName)
+    .replace(/\{\{website_url\}\}/g, () => websiteUrl)
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
@@ -319,7 +319,7 @@ export default function RemindersScreen() {
         {!query.isPending && !query.error && visible.length === 0 && !(__DEV__ && testCustomer && (filter === 'due' || filter === 'all')) ? (
           <View style={[styles.empty, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={{ color: colors.text, fontWeight: '800', fontSize: 15 }}>No reminders here</Text>
-            <Text style={[styles.subtitle, { color: colors.mutedText }]}>New reminders are generated daily from completed customer visits.</Text>
+            <Text style={[styles.subtitle, { color: colors.mutedText }]}>New reminders are generated hourly from completed customer visits.</Text>
           </View>
         ) : null}
 
