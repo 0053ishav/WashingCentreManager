@@ -112,7 +112,7 @@ export default function MoreScreen() {
             icon="🔀"
             title="Switch workspace"
             description="Choose another workspace"
-            onPress={() => router.push('/(tabs)/workspace')}
+            onPress={() => router.push('/workspace')}
           />
 
           {activeMembership?.role === 'owner' ? (
@@ -134,7 +134,7 @@ export default function MoreScreen() {
             icon="🎨"
             title="Appearance"
             description="System, light and dark theme"
-            onPress={() => router.push('/(tabs)/settings')}
+            onPress={() => router.push('/appearance')}
           />
         </View>
 
