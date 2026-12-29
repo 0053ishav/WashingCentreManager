@@ -221,6 +221,10 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
       return data as string;
     },
     onSuccess: async (workspaceId) => {
+      await queryClient.invalidateQueries({
+        queryKey: ['workspace-memberships', userId],
+      });
+      // Select only after the refreshed membership list contains the new workspace.
       setActiveWorkspaceIdState(workspaceId);
       if (userId) {
         try {
@@ -229,9 +233,6 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
           console.warn('Could not save the newly created workspace selection:', error);
         }
       }
-      await queryClient.invalidateQueries({
-        queryKey: ['workspace-memberships', userId],
-      });
     },
   });
 
