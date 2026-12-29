@@ -21,7 +21,7 @@ function formatVisitDate(value: string) {\n  return new Date(value).toLocaleDate
       const [customerResult, vehicleResult, directResult] = await Promise.all([
         supabase.from('customers').select('id,customer_number,name,phone').eq('workspace_id', workspaceId!).eq('id', id!).maybeSingle(),
         supabase.from('vehicles').select('id,vehicle_number,registration_number,vehicle_category,make_model').eq('workspace_id', workspaceId!).eq('customer_id', id!).is('archived_at', null),
-        supabase.from('wash_records').select('id,wash_number,service_name,price,status,created_at,vehicle_category,vehicle_id')
+        supabase.from('wash_records').select('id,wash_number,service_name,price,status,created_at,completed_at,vehicle_category,vehicle_id')
           .eq('workspace_id', workspaceId!).eq('customer_id', id!).is('deleted_at', null).order('created_at', { ascending: false }).limit(200),
       ]);
       if (customerResult.error) throw customerResult.error;
@@ -32,7 +32,7 @@ function formatVisitDate(value: string) {\n  return new Date(value).toLocaleDate
       let linked: typeof directResult.data = [];
       if (vehicleIds.length) {
         const { data, error } = await supabase.from('wash_records')
-          .select('id,wash_number,service_name,price,status,created_at,vehicle_category,vehicle_id')
+          .select('id,wash_number,service_name,price,status,created_at,completed_at,vehicle_category,vehicle_id')
           .eq('workspace_id', workspaceId!).in('vehicle_id', vehicleIds).is('deleted_at', null)
           .order('created_at', { ascending: false }).limit(200);
         if (error) throw error;
@@ -82,8 +82,8 @@ function formatVisitDate(value: string) {\n  return new Date(value).toLocaleDate
             {(() => {
               const lastVisit = query.data.washes.find(w => w.status === 'completed');
               if (!lastVisit) return 'No completed wash recorded yet.';
-              const days = Math.max(0, Math.floor((Date.now() - new Date(lastVisit.created_at).getTime()) / 86400000));
-              return `Last completed visit: ${days === 0 ? 'today' : `${days} days ago`} · ${formatVisitDate(lastVisit.created_at)}`;
+              const days = Math.max(0, Math.floor((Date.now() - new Date(lastVisit.completed_at ?? lastVisit.created_at).getTime()) / 86400000));
+              return `Last completed visit: ${days === 0 ? 'today' : `${days} days ago`} · ${formatVisitDate(lastVisit.completed_at ?? lastVisit.created_at)}`;
             })()}
           </Text>
           <Text style={[styles.sub,{color:colors.mutedText}]}>
