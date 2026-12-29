@@ -161,7 +161,6 @@ export default function RemindersScreen() {
 
   async function toggleCustomerReminders(customerId: string, enabled: boolean) {
     if (!workspaceId) return;
-    const current = preferencesById.get(customerId);
     const { error } = await supabase.from('customer_reminder_preferences').upsert({
       workspace_id: workspaceId,
       customer_id: customerId,
@@ -173,11 +172,7 @@ export default function RemindersScreen() {
       Alert.alert('Could not update preference', error.message);
       return;
     }
-    if (current) {
-      await queryClient.invalidateQueries({ queryKey: ['customer-reminders', workspaceId] });
-    } else {
-      await queryClient.invalidateQueries({ queryKey: ['customer-reminders', workspaceId] });
-    }
+    await queryClient.invalidateQueries({ queryKey: ['customer-reminders', workspaceId] });
   }
 
   const dueCount = reminders.filter((item) => item.status === 'due').length;
@@ -269,6 +264,7 @@ export default function RemindersScreen() {
                   </View>
                   <View style={styles.secondaryActions}>
                     <Pressable disabled={busyId === reminder.id} onPress={() => void updateReminder(reminder, 'snoozed')}><Text style={{ color: colors.mutedText, fontSize: 11, fontWeight: '700' }}>Snooze 3 days</Text></Pressable>
+                    <Pressable disabled={busyId === reminder.id} onPress={() => void toggleCustomerReminders(customer.id, false)}><Text style={{ color: colors.danger, fontSize: 11, fontWeight: '700' }}>Stop reminders</Text></Pressable>
                     <Pressable disabled={busyId === reminder.id} onPress={() => Alert.alert('Skip reminder?', 'This reminder will move to history.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Skip', style: 'destructive', onPress: () => void updateReminder(reminder, 'skipped') }])}><Text style={{ color: colors.danger, fontSize: 11, fontWeight: '700' }}>Skip</Text></Pressable>
                   </View>
                 </>
