@@ -34,11 +34,11 @@ jobs:
             exit 1
           fi
 
-      - name: Create GitHub Release with generated notes
+      - name: Create GitHub Release with project release notes
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" \
             --repo "${GITHUB_REPOSITORY}" \
             --title "Washing Centre Manager ${GITHUB_REF_NAME}" \
-            --generate-notes
+            --notes-file RELEASE_NOTES.md
