@@ -10,6 +10,9 @@ importers:
 
   apps/mobile:
     dependencies:
+      '@expo/config-plugins':
+        specifier: 58.0.14
+        version: 58.0.14(supports-color@8.1.1)(typescript@6.0.3)
       '@clerk/expo':
         specifier: ^4.18.11
         version: 4.18.11(99f5f872b394a5ee7d06ed97fe5d4140)
