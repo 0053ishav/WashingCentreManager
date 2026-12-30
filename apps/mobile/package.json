@@ -55,7 +55,8 @@
     "eas:build:dev": "pnpm dlx eas-cli build --platform android --profile development",
     "eas:build:preview": "pnpm dlx eas-cli build --platform android --profile preview",
     "eas:build:production": "pnpm dlx eas-cli build --platform android --profile production",
-    "eas:build:production-apk": "pnpm dlx eas-cli build --platform android --profile production-apk"
+    "eas:build:production-apk": "pnpm dlx eas-cli build --platform android --profile production-apk",
+    "android:bundle:production:local": "node ./scripts/build-local-aab.mjs"
   },
   "private": true,
   "expo": {
