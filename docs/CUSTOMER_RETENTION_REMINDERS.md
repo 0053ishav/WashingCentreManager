@@ -1,3 +1,11 @@
+---
+phms_version: "0.1"
+type: "operations"
+title: "Customer Retention and Revisit Reminders"
+status: "active"
+updated_at: "2027-01-02"
+---
+
 # Customer Retention & Revisit Reminders
 
 ## Scope
