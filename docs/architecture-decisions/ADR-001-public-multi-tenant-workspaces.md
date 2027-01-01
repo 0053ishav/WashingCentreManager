@@ -1,3 +1,11 @@
+---
+phms_version: "0.1"
+type: "architecture"
+title: "ADR-001: Public Multi-Tenant Workspaces"
+status: "accepted"
+updated_at: "2027-01-02"
+---
+
 # ADR-001: Public multi-tenant workspaces
 
 - **Status:** Accepted

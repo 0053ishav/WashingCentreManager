@@ -1,31 +1,55 @@
-# Car Wash Manager
+# Washing Centre Manager
 
-A cloud-first, multi-tenant car wash operations app built with Expo, React Native, TypeScript, Clerk, and Supabase.
+**Washing Centre Manager (WCM)** is an Android-first, multi-tenant operations app for independent car wash businesses. It brings customer and vehicle records, wash services, daily wash operations, payments, expenses, team access and customer follow-ups into one workspace.
 
-## Project Structure
+- **Product:** [wash.ishav.space](https://wash.ishav.space)
+- **Documentation:** [PHMS project documentation](PROJECT_HUB.md)
+- **Release history:** [CHANGELOG.md](CHANGELOG.md)
 
-- `apps/mobile` — Android-first Expo application
-- `supabase/migrations` — version-controlled SQL migrations for workspace identity, authorization, and invitations
-- `docs` — architecture and implementation decisions
+## What it covers
+
+- **Workspace management:** multiple workspaces per user, team invitations and role-based access.
+- **Customers and vehicles:** customer records, vehicle records, visit history and sequential identifiers.
+- **Wash services:** workspace-managed services with vehicle-category and supported car size/colour pricing options.
+- **Wash operations:** create and track wash records through pending, in-progress, completed and cancelled states.
+- **Money tracking:** payments, outstanding balances, payment history and workspace expenses.
+- **Customer retention:** scheduled 7-day revisit and 30-day inactive-customer reminders, editable message templates and manual WhatsApp/SMS handoff.
+
+Customer messages are not sent automatically. WCM opens WhatsApp or the device SMS composer with a prepared message; a workspace user must review and send it.
+
+## Technology
+
+- **Mobile:** Expo, React Native, Expo Router and TypeScript.
+- **Web companion:** Next.js App Router.
+- **Identity:** Clerk.
+- **Database and authorization:** Supabase Postgres, Clerk JWT integration and row-level security.
+- **Client data:** TanStack Query.
 
 ## Development
 
-This repository uses pnpm workspaces.
+Requirements: Node.js `>=22.13.0` and pnpm `11.15.1`.
 
-1. Install dependencies from the repository root with `pnpm install`.
-2. Copy `apps/mobile/.env.example` to `apps/mobile/.env`.
-3. Set the Clerk publishable key and the dedicated Car Wash Manager Supabase URL and publishable key.
-4. Run the development app with `pnpm --filter mobile start:dev`.
+```bash
+pnpm install
+pnpm --filter mobile start:dev
+```
 
-## Authentication and workspaces
+For Android development:
 
-- Clerk owns user authentication and session persistence.
-- Supabase trusts Clerk session JWTs through its Third-Party Auth integration.
-- The mobile Supabase client receives the current Clerk token through its `accessToken` callback.
-- A signed-in user without a workspace is guided through workspace creation.
-- Workspace creation runs through the authenticated `create_workspace` database function; the client never assigns its own role.
-- Every workspace-owned record must be protected by workspace-scoped RLS.
+```bash
+pnpm --filter mobile android:dev
+```
 
-Enable Clerk's Native API for the Expo application and configure the Clerk provider under Supabase Authentication → Third-Party Auth before testing database access.
+Run the mobile TypeScript check:
 
-Never add a Supabase service-role key or Clerk secret key to the mobile app.
+```bash
+pnpm --filter mobile typecheck
+```
+
+The mobile app requires the public Clerk and Supabase values documented in [apps/mobile/.env.example](apps/mobile/.env.example). Never put Clerk secret keys or Supabase service-role keys in the mobile environment.
+
+## Project documentation
+
+WCM uses [PHMS 0.1](https://github.com/0053ishav/PHMS) to organize project documentation. Start at [PROJECT_HUB.md](PROJECT_HUB.md), then use its registered documents for product requirements, architecture, data, security, workflows, operations and testing.
+
+The root `CHANGELOG.md` is maintained separately according to the PHMS changelog convention and is intentionally not registered in the manifest.

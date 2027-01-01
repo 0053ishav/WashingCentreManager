@@ -2,6 +2,11 @@
 
 All notable changes to Washing Centre Manager are documented here.
 
+## [Unreleased]
+
+### Changed
+- Introduce a PHMS 0.1 project manifest and structured product, architecture, data, security, UX, operations and testing documentation.
+
 ## [1.0.2] - 2026-12-30
 
 ### Added
