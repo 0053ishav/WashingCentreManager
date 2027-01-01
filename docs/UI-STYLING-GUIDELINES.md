@@ -1,3 +1,11 @@
+---
+phms_version: "0.1"
+type: "ux"
+title: "UI Styling Guidelines"
+status: "active"
+updated_at: "2027-01-02"
+---
+
 # UI Styling Guidelines
 
 **Project:** Car Wash Manager  
