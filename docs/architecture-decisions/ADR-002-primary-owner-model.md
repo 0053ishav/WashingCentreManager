@@ -1,3 +1,11 @@
+---
+phms_version: "0.1"
+type: "architecture"
+title: "ADR-002: Primary Owner and Delegated Owners"
+status: "accepted"
+updated_at: "2027-01-02"
+---
+
 # ADR-002: Primary owner and delegated owners
 
 - **Status:** Accepted
